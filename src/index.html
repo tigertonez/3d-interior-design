@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Metrische Dachgeschossplanung mit synchronisiertem 2D- und 3D-Modell.">
+<title>Dachgeschoss in Schöneberg</title>
+<style>/* STUDIO_STYLES */</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="project-header">
+    <div class="project-identity">
+      <i class="brand-mark" data-icon="brand" aria-hidden="true"></i>
+      <h1 id="project-name">Dachgeschoss in Schöneberg</h1>
+    </div>
+    <nav class="scenario-area" aria-label="Einrichtungsvarianten">
+      <div class="scenario-switch" id="layouts" role="group" aria-label="Variante auswählen"></div>
+      <div class="scenario-actions">
+        <button class="icon-button outline" id="new-layout" aria-label="Variante duplizieren" title="Variante duplizieren"><i data-icon="plus"></i></button>
+        <button class="quiet compare" id="compare" aria-label="Varianten vergleichen" title="Varianten vergleichen"><i data-icon="columns"></i><span>Vergleichen</span></button>
+        <details class="project-menu" id="project-menu">
+          <summary class="quiet outline" aria-label="Projekt" title="Projekt"><i data-icon="folder"></i><span>Projekt</span><i data-icon="chevron"></i></summary>
+          <div class="project-menu-panel">
+            <button class="quiet" id="project-import"><i data-icon="upload"></i> Projekt importieren</button>
+            <button class="quiet" id="project-export"><i data-icon="download"></i> Projekt exportieren</button>
+            <span class="save-status" id="save-status" role="status"><i data-icon="check-circle"></i>Lokal gespeichert</span>
+          </div>
+        </details>
+      </div>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="workspace">
+    <section class="stage" aria-label="Raumansicht">
+      <div class="stage-top">
+        <div class="view-tabs" role="group" aria-label="Ansicht wechseln">
+          <button id="switch-2d" class="view-tab" aria-pressed="false"><i data-icon="plan"></i> Grundriss</button>
+          <button id="switch-3d" class="view-tab current" aria-pressed="true"><i data-icon="cube"></i> 3D-Übersicht</button>
+          <button id="switch-photo" class="view-tab" aria-pressed="false"><i data-icon="walk"></i> Rundgang</button>
+        </div>
+        <div class="stage-tools">
+        <div class="stage-options" id="planning-options" role="group" aria-label="Planungswerkzeuge">
+          <button class="tool-button" id="edit-toggle" aria-pressed="false" aria-label="Bearbeiten" title="Wände, Öffnungen und Bauteile verschieben"><i data-icon="sliders"></i><span>Bearbeiten</span></button>
+          <button class="tool-button" id="tour-toggle" aria-pressed="false" aria-label="Rundflug starten" title="Rundflug starten"><i data-icon="play"></i><span>Rundflug</span></button>
+          <details class="view-menu" id="view-menu">
+            <summary class="tool-button" title="Ansichtsoptionen"><i data-icon="eye"></i><span>Anzeige</span><i data-icon="chevron"></i></summary>
+            <div class="view-menu-panel">
+              <button class="tool-button" id="roof-toggle" aria-pressed="false"><i data-icon="roof"></i>Dachschräge</button>
+              <button class="tool-button" id="status-toggle" title="Anschaffungsstatus im Modell anzeigen" aria-pressed="true"><i data-icon="info"></i>Statusfarben</button>
+              <button class="tool-button" id="snap-toggle" aria-pressed="true" title="50-mm-Raster für Ziehen und Platzieren"><i data-icon="magnet"></i>Raster</button>
+            </div>
+          </details>
+        </div>
+        <div class="stage-options photo-light" id="photo-light" role="group" aria-label="Licht im Rundgang" hidden>
+          <button class="tool-button" type="button" data-photo-light="day">Tag</button>
+          <button class="tool-button" type="button" data-photo-light="evening">Abend</button>
+          <button class="tool-button" type="button" data-photo-light="night">Nacht</button>
+        </div>
+
+          <div class="stage-options">
+            <button type="button" class="tool-button" id="wall-tools" title="Wanddarstellung per Klick wechseln" aria-pressed="false"><i data-icon="wall"></i><span>Wände</span></button>
+            <button type="button" class="tool-button" id="markers-open" aria-label="Wandmarkierungen" title="Wandmarkierungen" aria-pressed="false"><i data-icon="pin"></i><span>Markieren</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="stage-view">
+        <canvas class="main-canvas" id="canvas-3d" aria-label="3D-Ansicht der Wohnung" tabindex="0"></canvas>
+        <canvas class="main-canvas" id="canvas-2d" aria-label="Grundriss der Wohnung" hidden></canvas>
+        <div id="wall-markers" class="wall-markers" role="group" aria-label="Wandmarkierungen im Modell"></div>
+      </div>
+      <div class="stage-foot">
+        <select id="focus-room" aria-label="Raum anzeigen" title="Raum anzeigen"></select>
+        <select id="photo-room" aria-label="Kamera im Raum auswählen" title="Kamera im Raum auswählen" hidden></select>
+        <p class="stage-hint" id="stage-hint" role="status"></p>
+        <div class="rotation-bar" id="rotation-bar" role="group" aria-label="Ausgewähltes Objekt drehen" hidden>
+          <button type="button" class="tool-button" data-degrees="-90" aria-label="90 Grad links drehen">−90°</button>
+          <button type="button" class="tool-button" data-degrees="90" aria-label="90 Grad rechts drehen">+90°</button>
+          <button type="button" class="tool-button" data-degrees="180" aria-label="Um 180 Grad wenden">Wenden</button>
+        </div>
+        <div class="zoom-bar photo-controls" id="photo-controls" hidden>
+          <label class="photo-lens"><span class="visually-hidden">Brennweite</span><input type="range" id="photo-lens" min="8" max="48" step="1" value="12"><output id="photo-lens-value" for="photo-lens">12 mm</output></label>
+          <button type="button" class="tool-button" id="photo-reset" aria-label="Kamera zurücksetzen" title="Kamera zurücksetzen"><i data-icon="focus"></i></button>
+          <button type="button" class="tool-button" id="photo-save" aria-label="Foto als PNG speichern" title="Foto als PNG speichern"><i data-icon="download"></i><span>PNG</span></button>
+        </div>
+        <div class="zoom-bar" id="planning-zoom">
+          <button class="icon-button" id="zoom-out" aria-label="Verkleinern"><i data-icon="minus"></i></button>
+          <button class="icon-button" id="fit-view" aria-label="Ganze Wohnung anzeigen"><i data-icon="focus"></i></button>
+          <button class="icon-button" id="zoom-in" aria-label="Vergrößern"><i data-icon="plus"></i></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector" aria-label="Eigenschaften">
+      <div class="inspect-tabs" role="group" aria-label="Inspektor">
+        <button data-tab="object" class="current" aria-pressed="true"><i data-icon="sliders"></i> Objekt</button>
+        <button data-tab="room" aria-pressed="false"><i data-icon="plan"></i> Raumdaten</button>
+        <button data-tab="light" aria-pressed="false"><i data-icon="sun"></i> Licht</button>
+        <button data-tab="checks" aria-pressed="false"><i data-icon="shield"></i> Prüfung</button>
+      </div>
+      <div class="inspector-body" id="inspector-body"></div>
+      <div class="inspector-foot" id="inspector-foot">
+        <button class="quiet" id="undo" aria-label="Rückgängig" title="Rückgängig"><i data-icon="undo"></i></button>
+        <button class="quiet" id="redo" aria-label="Wiederholen" title="Wiederholen"><i data-icon="redo"></i></button>
+        <span id="scene-status"></span>
+      </div>
+    </aside>
+  </div>
+  <section class="library" aria-label="Inventar">
+    <div class="library-top">
+      <div><h2>Inventar</h2><p id="library-summary" aria-live="polite"></p></div>
+      <div class="inventory-filters" role="group" aria-label="Inventar filtern">
+        <input id="inventory-search" type="search" aria-label="Inventar durchsuchen" placeholder="Inventar durchsuchen">
+        <select id="category-filter" aria-label="Kategorie filtern"><option value="">Alle Kategorien</option></select>
+        <select id="status-filter" aria-label="Status filtern"><option value="">Alle Status</option></select>
+      </div>
+      <div class="library-actions"><button class="primary" id="add-asset"><i data-icon="plus"></i> Möbel hinzufügen</button><button class="quiet outline" id="add-listing"><i data-icon="link"></i> Kleinanzeigen</button></div>
+    </div>
+    <div id="library-cards" class="library-cards"></div>
+  </section>
+</main>
+<dialog id="dialog" class="dialog"><div id="dialog-content"></div></dialog>
+<input type="file" id="project-file" accept=".json,application/json" hidden>
+<div class="toast" role="status" id="toast" hidden></div>
+<script>/* STUDIO_APP */</script>
+</body>
+</html>

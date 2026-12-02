@@ -1,0 +1,291 @@
+{
+  "id": "4j53igy5",
+  "name": "Dachgeschoss · synthetischer Vergleich",
+  "floors": [
+    {
+      "id": "pltkidkp",
+      "name": "Ground Floor",
+      "level": 0,
+      "walls": [
+        {
+          "id": "kniestock-wohnen",
+          "start": {
+            "x": 0,
+            "y": 0
+          },
+          "end": {
+            "x": 500,
+            "y": 0
+          },
+          "thickness": 20,
+          "height": 110,
+          "color": "#8b8b8b",
+          "startHeight": 110,
+          "endHeight": 110
+        },
+        {
+          "id": "kniestock-zimmer",
+          "start": {
+            "x": 500,
+            "y": 0
+          },
+          "end": {
+            "x": 810,
+            "y": 0
+          },
+          "thickness": 20,
+          "height": 110,
+          "color": "#8b8b8b",
+          "startHeight": 110,
+          "endHeight": 110
+        },
+        {
+          "id": "schiefwand",
+          "start": {
+            "x": 810,
+            "y": 0
+          },
+          "end": {
+            "x": 860,
+            "y": 520
+          },
+          "thickness": 20,
+          "height": 318,
+          "color": "#8b8b8b",
+          "startHeight": 110,
+          "endHeight": 318
+        },
+        {
+          "id": "balkonwand-zimmer",
+          "start": {
+            "x": 860,
+            "y": 520
+          },
+          "end": {
+            "x": 500,
+            "y": 520
+          },
+          "thickness": 20,
+          "height": 318,
+          "color": "#8b8b8b",
+          "startHeight": 318,
+          "endHeight": 318
+        },
+        {
+          "id": "balkonwand-wohnen",
+          "start": {
+            "x": 500,
+            "y": 520
+          },
+          "end": {
+            "x": 380,
+            "y": 520
+          },
+          "thickness": 20,
+          "height": 318,
+          "color": "#8b8b8b",
+          "startHeight": 318,
+          "endHeight": 318
+        },
+        {
+          "id": "nische-rechts",
+          "start": {
+            "x": 380,
+            "y": 520
+          },
+          "end": {
+            "x": 380,
+            "y": 580
+          },
+          "thickness": 20,
+          "height": 342,
+          "color": "#8b8b8b",
+          "startHeight": 318,
+          "endHeight": 342
+        },
+        {
+          "id": "nische-hinten",
+          "start": {
+            "x": 380,
+            "y": 580
+          },
+          "end": {
+            "x": 250,
+            "y": 580
+          },
+          "thickness": 20,
+          "height": 342,
+          "color": "#8b8b8b",
+          "startHeight": 342,
+          "endHeight": 342
+        },
+        {
+          "id": "nische-links",
+          "start": {
+            "x": 250,
+            "y": 580
+          },
+          "end": {
+            "x": 250,
+            "y": 520
+          },
+          "thickness": 20,
+          "height": 342,
+          "color": "#8b8b8b",
+          "startHeight": 342,
+          "endHeight": 318
+        },
+        {
+          "id": "wand-hinten",
+          "start": {
+            "x": 250,
+            "y": 520
+          },
+          "end": {
+            "x": 0,
+            "y": 520
+          },
+          "thickness": 20,
+          "height": 318,
+          "color": "#8b8b8b",
+          "startHeight": 318,
+          "endHeight": 318
+        },
+        {
+          "id": "fensterwand",
+          "start": {
+            "x": 0,
+            "y": 520
+          },
+          "end": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 20,
+          "height": 318,
+          "color": "#8b8b8b",
+          "startHeight": 318,
+          "endHeight": 110
+        },
+        {
+          "id": "trennwand",
+          "start": {
+            "x": 500,
+            "y": 0
+          },
+          "end": {
+            "x": 500,
+            "y": 208
+          },
+          "thickness": 12,
+          "height": 193.2,
+          "color": "#8b8b8b",
+          "startHeight": 110,
+          "endHeight": 193.2
+        },
+        {
+          "id": "shuy77ys",
+          "start": {
+            "x": 500,
+            "y": 208
+          },
+          "end": {
+            "x": 500,
+            "y": 520
+          },
+          "thickness": 12,
+          "height": 318,
+          "color": "#8b8b8b",
+          "startHeight": 193.2,
+          "endHeight": 318
+        }
+      ],
+      "rooms": [
+        {
+          "id": "room-1-1795988007384",
+          "name": "Room 1",
+          "walls": [
+            "kniestock-wohnen",
+            "trennwand",
+            "shuy77ys",
+            "balkonwand-wohnen",
+            "nische-rechts",
+            "nische-hinten",
+            "nische-links",
+            "wand-hinten",
+            "fensterwand"
+          ],
+          "floorTexture": "hardwood",
+          "area": 26.78
+        },
+        {
+          "id": "room-2-1795988007384",
+          "name": "Room 2",
+          "walls": [
+            "kniestock-zimmer",
+            "schiefwand",
+            "balkonwand-zimmer",
+            "trennwand",
+            "shuy77ys"
+          ],
+          "floorTexture": "hardwood",
+          "area": 17.42
+        }
+      ],
+      "doors": [
+        {
+          "id": "innentuer",
+          "wallId": "shuy77ys",
+          "width": 90,
+          "height": 205,
+          "position": 0.35897435897435903,
+          "type": "single",
+          "swingDirection": "left",
+          "flipSide": false
+        },
+        {
+          "id": "balkontuer-a",
+          "wallId": "balkonwand-wohnen",
+          "width": 90,
+          "height": 220,
+          "position": 0.5,
+          "type": "sliding",
+          "swingDirection": "left",
+          "flipSide": false
+        },
+        {
+          "id": "balkontuer-b",
+          "wallId": "balkonwand-zimmer",
+          "width": 140,
+          "height": 220,
+          "position": 0.4444444444444444,
+          "type": "sliding",
+          "swingDirection": "left",
+          "flipSide": false
+        }
+      ],
+      "windows": [
+        {
+          "id": "fenster",
+          "wallId": "fensterwand",
+          "width": 130,
+          "height": 110,
+          "position": 0.2692307692307692,
+          "type": "fixed",
+          "sillHeight": 90
+        }
+      ],
+      "furniture": [],
+      "stairs": [],
+      "columns": [],
+      "guides": [],
+      "measurements": [],
+      "annotations": [],
+      "textAnnotations": [],
+      "groups": []
+    }
+  ],
+  "activeFloorId": "pltkidkp",
+  "createdAt": "2026-11-29T21:33:27.383Z",
+  "updatedAt": "2026-11-29T21:33:27.397Z"
+}

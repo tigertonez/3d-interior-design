@@ -1,0 +1,62 @@
+{
+  "id": "synthetic-attic-v1",
+  "source": "Synthetische Testgeometrie. Keine Maße der Wohnung.",
+  "units": "mm",
+  "axes": { "x": "rechts im Grundriss", "y": "Höhe über Fertigfußboden", "z": "nach innen ab Kniestock" },
+  "toleranceMm": 1,
+  "wallCenterlines": [
+    { "id": "kniestock-wohnen", "from": [0, 0], "to": [5000, 0], "thickness": 200 },
+    { "id": "kniestock-zimmer", "from": [5000, 0], "to": [8100, 0], "thickness": 200 },
+    { "id": "schiefwand", "from": [8100, 0], "to": [8600, 5200], "thickness": 200 },
+    { "id": "balkonwand-zimmer", "from": [8600, 5200], "to": [5000, 5200], "thickness": 200 },
+    { "id": "balkonwand-wohnen", "from": [5000, 5200], "to": [3800, 5200], "thickness": 200 },
+    { "id": "nische-rechts", "from": [3800, 5200], "to": [3800, 5800], "thickness": 200 },
+    { "id": "nische-hinten", "from": [3800, 5800], "to": [2500, 5800], "thickness": 200 },
+    { "id": "nische-links", "from": [2500, 5800], "to": [2500, 5200], "thickness": 200 },
+    { "id": "wand-hinten", "from": [2500, 5200], "to": [0, 5200], "thickness": 200 },
+    { "id": "fensterwand", "from": [0, 5200], "to": [0, 0], "thickness": 200 },
+    { "id": "trennwand", "from": [5000, 0], "to": [5000, 5200], "thickness": 120 }
+  ],
+  "rooms": [
+    {
+      "id": "wohnen",
+      "name": "Wohnen",
+      "walls": ["kniestock-wohnen", "trennwand", "balkonwand-wohnen", "nische-rechts", "nische-hinten", "nische-links", "wand-hinten", "fensterwand"],
+      "centerlineAreaM2": 26.78
+    },
+    {
+      "id": "zimmer",
+      "name": "Zimmer",
+      "walls": ["kniestock-zimmer", "schiefwand", "balkonwand-zimmer", "trennwand"],
+      "centerlineAreaM2": 17.42
+    }
+  ],
+  "ceiling": {
+    "id": "pultdach-innenebene",
+    "footprint": [[0, 0], [8600, 0], [8600, 5800], [0, 5800]],
+    "baseHeight": 1100,
+    "risePerZ": 0.4
+  },
+  "openings": [
+    { "id": "innentuer", "wall": "trennwand", "kind": "door", "centerFromStart": 3200, "width": 900, "height": 2050, "sill": 0 },
+    { "id": "balkontuer-a", "wall": "balkonwand-wohnen", "kind": "door", "balcony": "balkon-a", "centerFromStart": 600, "width": 900, "height": 2200, "sill": 0 },
+    { "id": "balkontuer-b", "wall": "balkonwand-zimmer", "kind": "door", "balcony": "balkon-b", "centerFromStart": 1600, "width": 1400, "height": 2200, "sill": 0 },
+    { "id": "fenster", "wall": "fensterwand", "kind": "window", "centerFromStart": 1400, "width": 1300, "height": 1100, "sill": 900 }
+  ],
+  "balconies": [
+    { "id": "balkon-a", "polygon": [[3850, 5200], [4900, 5200], [4900, 6800], [3850, 6800]] },
+    { "id": "balkon-b", "polygon": [[6300, 5200], [7900, 5200], [7900, 6900], [6300, 6900]] }
+  ],
+  "heightProbes": [
+    { "id": "kniestock", "at": [2300, 0], "expected": 1100 },
+    { "id": "niedrig", "at": [1500, 900], "expected": 1460 },
+    { "id": "mitte", "at": [4200, 2600], "expected": 2140 },
+    { "id": "balkontuer", "at": [7000, 5200], "expected": 3180 },
+    { "id": "nische", "at": [3100, 5800], "expected": 3420 }
+  ],
+  "placementProbes": [
+    { "id": "lowboard", "min": [650, 200], "max": [1650, 650], "top": 900, "expectedClearance": 280 },
+    { "id": "schrank-am-kniestock", "min": [650, 200], "max": [1650, 650], "top": 2000, "expectedClearance": -820 },
+    { "id": "schrank-weiter-innen", "min": [650, 2600], "max": [1650, 3050], "top": 2000, "expectedClearance": 140 }
+  ]
+}
