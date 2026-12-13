@@ -5,3 +5,7 @@ dist/
 /.openai/
 /references/*/*
 !/references/*/.gitkeep
+/.claude/
+/.playwright-cli/
+/output/
+/src/studio.private.json

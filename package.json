@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "node preview.mjs",
     "build": "node build.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "build:mac": "npm run build && node build-mac.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build:testversion": "npm run build && node build-testversion.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

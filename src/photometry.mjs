@@ -83,6 +83,7 @@ export function lampLight(group,dimensions,config,item,shadowAllowed){
   light.position.copy(position)
   light.castShadow=shadowAllowed&&config.shadows
   light.shadow.mapSize.set(directional?512:256,directional?512:256)
+  if(config.type==='softbox')light.shadow.radius=3
   light.shadow.camera.near=.035;light.shadow.camera.far=18
   light.shadow.bias=-.0002;light.shadow.normalBias=.012
   if(directional){
@@ -90,4 +91,5 @@ export function lampLight(group,dimensions,config,item,shadowAllowed){
     group.add(light.target)
   }
   group.add(light)
+  return light
 }

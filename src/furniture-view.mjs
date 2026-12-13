@@ -230,6 +230,18 @@ export function detailFurniture(asset,{opened=0,detail=1,ready,photo=false}={}){
         box(0,h*.96,sign*d*.475,w*.955,h*.08,d*.021,trim)
       }
     }
+  }else if(asset.kind==='curtain'){
+    const cloth=new T.PlaneGeometry(mm(w),mm(h-22),72,14)
+    const vertices=cloth.attributes.position
+    for(let i=0;i<vertices.count;i++){
+      const u=vertices.getX(i)/mm(w),v=vertices.getY(i)/mm(h)
+      const fold=Math.sin(u*Math.PI*22)*(0.7-v*.3)+.19*Math.sin(u*Math.PI*8+v*1.1)
+      vertices.setZ(i,mm(d)*.46*fold)
+    }
+    cloth.computeVertexNormals()
+    body.side=T.DoubleSide
+    mesh(cloth,body,0,(h-22)/2,0).castShadow=false
+    box(0,h-11,0,w,22,32,cream)
   }else if(asset.kind==='canvas'){
     box(0,h*.5,0,w,h,d)
     const map=p.photoTexture&&asset.image?pictureTexture(asset.image,ready):null
@@ -259,8 +271,23 @@ export function detailFurniture(asset,{opened=0,detail=1,ready,photo=false}={}){
     const l=lightFor(asset), r=Math.min(w,d)*.5, extent=Math.min(w,d,h)
     const shade=standard(asset.color,{roughness:.53,side:T.DoubleSide})
     const diffuser=standard('#f3e5be')
+    diffuser.userData.lampDiffuser=true
     const sx=l.x*w,sy=l.y*h,sz=l.z*d
-    if(l.type==='floor'||l.type==='table'){
+    if(l.type==='softbox'){
+      const spread=Math.min(w,d)*.33
+      for(const angle of [0,2*Math.PI/3,4*Math.PI/3]){
+        bar([0,h*.22,0],[Math.cos(angle)*spread,h*.021,Math.sin(angle)*spread],11,black)
+      }
+      bar([0,h*.035,0],[0,sy,0],11,black)
+      const head=new T.Group()
+      root.add(head);head.position.set(mm(sx),mm(sy),mm(sz))
+      head.rotation.x=(l.pitch-90)*Math.PI/180
+      const hood=new T.CylinderGeometry(mm(w*.47),mm(w*.15),mm(d*.32),8,1,false)
+      hood.rotateX(Math.PI/2)
+      mesh(hood,shade,0,0,-d*.17,head)
+      const face=new T.CircleGeometry(mm(w*.455),8)
+      mesh(face,diffuser,0,0,0,head)
+    }else if(l.type==='floor'||l.type==='table'){
       disk(0,h*.022,0,r*.92,r*.98,h*.044)
       bar([0,h*.04,0],[0,sy+h*.05,0],extent*.031,black)
       disk(0,h*.90,0,r*.58,r*.94,h*.20,shade)

@@ -27,7 +27,8 @@ export async function storeFile(file,kind){
   await fileOperation('readwrite',store=>store.put(file,id))
   return {id,kind,name:file.name.slice(0,180)}
 }
-const refs=project=>[...new Set(project.assets.flatMap(a=>(a.files??[]).map(file=>file.id)))]
+const allFiles=project=>[...(project.references??[]),...project.assets.flatMap(a=>a.files??[])]
+const refs=project=>[...new Set(allFiles(project).map(file=>file.id))]
 function encode(blob){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader()
@@ -40,7 +41,7 @@ export async function packFiles(project){
   let total=0
   for(const id of ids){
     const blob=await readFile(id)
-    if(!blob)throw new Error('Eine Referenzdatei fehlt. Entferne oder ersetze sie im Inventar.')
+    if(!blob)throw new Error('Eine Referenzdatei fehlt. Prüfe die Referenzen der Wohnung und der Möbel.')
     total+=blob.size
     if(total>exportLimit)throw new Error('Die Referenzdateien überschreiten zusammen 128 MiB.')
     files[id]={type:blob.type,data:await encode(blob)}
@@ -65,8 +66,31 @@ export async function unpackFiles(project){
     payload.push([replacement,new Blob([bytes],{type})])
   }
   if(payload.length)await fileOperation('readwrite',store=>{for(const [id,blob] of payload)store.put(blob,id)})
-  for(const asset of project.assets)for(const file of asset.files??[]){
+  for(const file of allFiles(project)){
     if(imported.has(file.id))file.id=imported.get(file.id)
   }
   delete project.attachments
+}
+
+// Validate the entire export budget before writing anything. A single
+// transaction keeps a failed batch from leaving half a room in the database.
+export async function storeReferences(entries,assets){
+  const pending=new Map(),refs=entries.map(({file,ref})=>{
+    if(!file)return {...ref}
+    if(!file.size||file.size>fileLimit)throw new Error('Pro Datei sind bis zu 32 MiB möglich.')
+    const id=newId()
+    pending.set(id,file)
+    return {...ref,id,name:file.name.slice(0,180)}
+  })
+  let bytes=0
+  for(const id of new Set(allFiles({references:refs,assets}).map(f=>f.id))){
+    const blob=pending.get(id)??await readFile(id)
+    if(!blob)throw new Error('Eine gespeicherte Datei fehlt. Entferne den betreffenden Eintrag oder füge die Datei erneut hinzu.')
+    bytes+=blob.size
+    if(bytes>exportLimit)throw new Error('Alle Anhänge einschließlich Möbel dürfen zusammen maximal 128 MiB groß sein.')
+  }
+  if(pending.size)await fileOperation('readwrite',store=>{
+    for(const [id,file] of pending)store.put(file,id)
+  })
+  return refs
 }

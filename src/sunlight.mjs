@@ -1,9 +1,11 @@
 import { ceilingHeight, intervalInside, roomPoly, roomSlope, slopedOutline, wallFrame, wallHeight, windowOutline } from './model.mjs'
+import {availableShootingSetups} from './shooting.mjs'
 
 const RAD=Math.PI/180
 const DAY=86400000
 const NORTH=270
-export const location={latitude:52.48,longitude:13.35,west:NORTH}
+export const defaultLocation={latitude:52.52,longitude:13.405,west:NORTH}
+export const location=typeof STUDIO_PORTABLE!=='undefined'&&STUDIO_PORTABLE?defaultLocation:{latitude:52.48,longitude:13.35,...(typeof STUDIO_SETTINGS!=='undefined'?STUDIO_SETTINGS.location:null),west:NORTH}
 export const tempelhofSunHours=[1.4,2.6,4,5.4,7.5,7.7,7.4,7.1,5.3,3.6,1.7,1.1]
 const localDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'})
 const offsetClock=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Berlin',timeZoneName:'shortOffset'})
@@ -86,12 +88,12 @@ function facingRay(point,vector,a,b){
 }
 
 export function shootingSpots(project){
-  const points=[
+  const points=typeof STUDIO_PORTABLE!=='undefined'&&STUDIO_PORTABLE?[]:[
     ['bay','Porträt am West-Erker','living','living-window-2',650,1450],
     ['coffee','Detail am Küchenfenster','kitchen','kitchen-window',720,900],
     ['living','Totale im Wohnzimmer','living','living-window-2',2800,1350],
   ]
-  return points.flatMap(([id,label,roomId,openingId,depth,y])=>{
+  const windowSpots=points.flatMap(([id,label,roomId,openingId,depth,y])=>{
     const room=project.rooms.find(r=>r.id===roomId), opening=project.openings.find(o=>o.id===openingId)
     if(!room||!opening)return []
     const frame=wallFrame(project,project.walls.find(w=>w.id===opening.wall))
@@ -101,6 +103,7 @@ export function shootingSpots(project){
     const [x,z]=mid.map((v,i)=>v+side*frame.normal[i]*depth)
     return intervalInside(poly,[x,z])?[{id,label,point:[x,y,z]}]:[]
   })
+  return [...availableShootingSetups(project).map(({id,label,probe})=>({id,label,point:probe})),...windowSpots]
 }
 
 export function makeLightProbe(project){

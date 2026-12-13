@@ -1,0 +1,1 @@
+[Wood Floor](https://polyhaven.com/a/wood_floor) von Dimitrios Savva, Poly Haven, [CC0](https://polyhaven.com/license). Die drei unveränderten 1K-JPEGs beschreiben Farbe, Oberflächenstruktur (OpenGL) und Rauheit. Sie werden beim Bauen lokal in beide Ausgaben eingebettet. Die Textur dient als Materialvorschlag.

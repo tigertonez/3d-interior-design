@@ -1,10 +1,11 @@
 import {activeLayout,bounds,ceilingHeight,elementOutline,footprint,intervalInside,itemPose,known,roomPoly,sizes,wallFrame} from './model.mjs'
 import {inventoryStatus,properties} from './inventory.mjs'
 
-const preferred={
-  living:{from:[4850,1275],toward:[-370,2260]},
+const preferred=typeof STUDIO_PORTABLE!=='undefined'&&STUDIO_PORTABLE?{}:{
+  living:{from:[3920,610],toward:[1020,3420]},
   kitchen:{from:[6020,2350],toward:[7600,5100]},
-  bedroom:{from:[3280,5880],toward:[1270,8250]},
+  bedroom:{from:[3450,5480],toward:[1240,7970]},
+  bath:{from:[6100,8530],toward:[7270,6400]},
 }
 
 function distanceToEdge([x,z],[ax,az],[bx,bz]){
@@ -65,7 +66,8 @@ export function interiorView(project,room=project.rooms.find(r=>r.id==='living')
   const dx=box.right-box.left,dz=box.back-box.front
   const defaultFrom=[box.left+dx*.24,box.front+dz*.27]
   const defaultToward=[box.left+dx*.69,box.front+dz*.72]
-  const guide=project.origin==='schematic'?preferred[room.id]:null
+  const guide=project.origin==='schematic'?preferred[room.id]:
+    room.id==='example-living'?{from:[4510,590],toward:[2500,4000]}:null
   const wanted=guide?.from??defaultFrom
   const navigation=makeInteriorNavigation(project)
   let point,score=-Infinity
@@ -85,5 +87,5 @@ export function interiorView(project,room=project.rooms.find(r=>r.id==='living')
     samples.filter(at=>intervalInside(loop,at)&&Math.hypot(at[0]-point[0],at[1]-point[1])>120)
       .sort((a,b)=>distance(a)-distance(b))[0]??defaultToward
   const eye=navigation.stand(point)?.eye??[point[0],Math.min(1550,ceilingHeight(project,point,room.id)*.77),point[1]]
-  return {room:room.id,eye,target:[target[0],1280,target[1]]}
+  return {room:room.id,eye,target:[target[0],guide&&['bedroom','bath'].includes(room.id)?850:1100,target[1]]}
 }

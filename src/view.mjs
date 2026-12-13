@@ -1,4 +1,8 @@
 import * as T from '../vendor/three.module.min.js'
+import {reflections} from './mirror.mjs'
+import {floorShadows} from './floor-shadows.mjs'
+import {interiorPiece} from './interior-pieces.mjs'
+import {windowLight,makeFinishingPass,courtyard,slabShadow} from './atmosphere.mjs'
 import { OrbitControls } from '../vendor/OrbitControls.js'
 import {detailFurniture,furnitureFinish} from './furniture-view.mjs'
 import {lightFor,inventoryStatus,statusColors,properties} from './inventory.mjs'
@@ -18,40 +22,6 @@ const paths = (p,plane) => p.map(([x,z])=>[x,plane([x,z]),z])
 const planText=value=>value.replace(/\s*[·—]\s*/g,', ')
 const material = (color,other={}) => new T.MeshStandardMaterial({color,roughness:.83,...other})
 const shapeOf = polygon => new T.Shape(polygon.map(([x,z])=>new T.Vector2(M(x),M(z))))
-let hardwood
-
-function floorTextures(renderer) {
-  if(hardwood)return hardwood
-  const c=document.createElement('canvas');c.width=512;c.height=512
-  const g=c.getContext('2d')
-  let seed=81
-  const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296)
-  for(let row=0;row<12;row++){
-    const y=row*512/12, rh=512/12
-    let tx=-((row%3)*109)
-    while(tx<512){
-      const l=79+rand()*27
-      const width=155+rand()*135
-      g.fillStyle=`hsl(${29+rand()*6} 33% ${l*.7}%)`;g.fillRect(tx,y,width+1,rh+1)
-      g.fillStyle='rgba(81,55,34,.13)';g.fillRect(tx,y,1.2,rh)
-      tx+=width
-    }
-    for(let n=0;n<18;n++){
-      g.strokeStyle=n%2?'rgba(102,69,36,.09)':'rgba(250,232,194,.09)'
-      g.lineWidth=.3+rand()*.8
-      const sy=y+rand()*rh
-      g.beginPath();g.moveTo(0,sy);g.bezierCurveTo(150,sy+.8,265,sy-.8,512,sy);g.stroke()
-    }
-    g.fillStyle='rgba(82,53,32,.20)';g.fillRect(0,y,512,1.2)
-  }
-  hardwood=new T.CanvasTexture(c)
-  hardwood.colorSpace=T.SRGBColorSpace
-  hardwood.wrapS=hardwood.wrapT=T.RepeatWrapping
-  hardwood.repeat.set(.44,.44)
-  hardwood.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8)
-  return hardwood
-}
-
 function shell(geometry, mat, parent) {
   const obj=new T.Mesh(geometry,mat);obj.receiveShadow=true;obj.castShadow=true;parent.add(obj);return obj
 }
@@ -59,6 +29,7 @@ function floor(p,height,thickness,mat,parent) {
   const geo=new T.ExtrudeGeometry(shapeOf(p),{depth:M(thickness),bevelEnabled:false})
   const mesh=shell(geo,mat,parent)
   mesh.rotation.x=Math.PI/2;mesh.position.y=M(height)
+  if(height<=0)mesh.userData.skipFloorShadow=true
   return mesh
 }
 function box(parent,x,y,z,w,h,d,mat) {
@@ -121,59 +92,10 @@ function railing(parent,a,b,bottom,height,kind,mat,cap) {
 }
 
 function makeFurniture(asset,options) {
-  const modeled=detailFurniture(asset,options)
+  const modeled=interiorPiece(asset,options)??detailFurniture(asset,options)
   if(modeled)return modeled
   const [w,d,h]=sizes(asset), group=new T.Group()
-  const photo=options?.photo
-  const body=furnitureFinish(asset,{photo}), walnut=material('#774f33')
-  const fabric=photo&&asset.kind==='sofa'?furnitureFinish({...asset,physical:{...properties(asset),texture:'fabric'}},{photo}):body
-  const pillow=material('#e7dfcb'), steel=material('#747c7c',{metalness:.47,roughness:.46}), cream=material('#ede8d9')
-  const detail=material('#403b35'), pale=material('#9b866a'), warm=material('#867864'), rust=material('#a25f45')
-  const part=(x,y,z,a,b,c,mat=body,r=0)=>{
-    if(!photo||!r)return box(group,x,y,z,a,b,c,mat)
-    const object=shell(beveledBox(M(a),M(b),M(c),M(r)),mat,group)
-    object.position.set(M(x),M(y),M(z));return object
-  }
-  const legs=(height,wInset,dInset,legWidth,mat=body)=>{
-    for(const x of [-w/2+wInset,w/2-wInset])for(const z of [-d/2+dInset,d/2-dInset])part(x,height/2,z,legWidth,height,legWidth,mat)
-  }
-  if(asset.kind==='bench'){
-    legs(h-40,32,31,32,steel)
-    part(0,h-21,0,w,42,d)
-    part(0,h*.23,0,w-70,22,d-72,steel)
-    part(0,h*.77,d*.2,w*.77,107,d*.40,steel)
-    part(0,h*.78,d*.41,w*.57,12,22,detail)
-    part(0,h*.46,-d*.36,w*.84,19,55,steel)
-  }else if(asset.kind==='sofa'){
-    const arm=Math.min(w*.15,155)
-    legs(h*.11,100,95,51,walnut)
-    part(0,h*.25,0,w,h*.30,d,fabric,28)
-    part(0,h*.69,-d*.39,w,h*.6,d*.22,fabric,48)
-    for(const side of [-1,1]){
-      part(side*(w/2-arm/2),h*.48,0,arm,h*.62,d,fabric,38)
-      part(side*w*.205,h*.46,d*.085,(w-2*arm)*.485,h*.18,d*.70,photo?fabric:pillow,32)
-      part(side*w*.235,h*.69,-d*.28,w*.22,h*.31,d*.20,side<0?warm:rust,42).rotation.x=-.18
-    }
-  }else if(asset.kind==='shelf'){
-    leg(y,asset.color);for(let i=0;i<5;i++)block(0,y*(.10+i*.215),0,a,2,b,asset.color)
-  }else if(asset.kind==='bed'){
-    legs(h*.21,115,95,69,walnut)
-    part(0,h*.24,0,w,h*.22,d)
-    part(0,h*.61,-d*.475,w,h*.78,d*.05)
-    part(0,h*.43,0,w*.95,h*.24,d*.935,cream)
-    part(0,h*.59,d*.18,w*.955,h*.10,d*.59,pale)
-    for(const x of [-w*.23,w*.23])part(x,h*.60,-d*.27,w*.39,h*.11,d*.22,pillow)
-  }else if(asset.kind==='table'){
-    legs(h*.92,w*.12,d*.14,Math.min(55,w*.1),walnut)
-    part(0,h*.93,0,w,h*.14,d)
-  }else if(asset.kind==='lowboard'||asset.kind==='cabinet'){
-    legs(h*.12,w*.10,d*.13,35,detail)
-    part(0,h*.56,0,w,h*.88,d)
-    for(const x of [-w*.25,w*.25]){
-      part(x,h*.56,d*.49,w*.487,h*.85,d*.028,body)
-      part(x+(x>0?-1:1)*w*.18,h*.65,d*.518,Math.max(13,w*.013),h*.07,d*.033,detail)
-    }
-  }else part(0,h/2,0,w,h,d)
+  box(group,0,h/2,0,w,h,d,furnitureFinish(asset,options))
   return group
 }
 
@@ -198,8 +120,13 @@ function ceramicShell(parent,w,d,r,bottom,height,mat,hollow=0) {
 function makeElement(o,showCoffee=true) {
   const group=new T.Group(),{width:w,depth:d,height:h}=o
   const body=material('#eeeae0'), edge=material('#d7d3c7'), metal=material('#777e7b',{metalness:.35})
-  const dark=material('#383d3b'), oak=material('#b99470')
-  const part=(x,y,z,a,b,c,mat=body)=>box(group,x,y,z,a,b,c,mat)
+  const dark=material('#383d3b'), oak=material('#fff',interiorTextures().oakFinish)
+  const part=(x,y,z,a,b,c,mat=body)=>{
+    if(!['fridge','stove','sink','counter','coffee'].includes(o.type))return box(group,x,y,z,a,b,c,mat)
+    const obj=shell(beveledBox(M(a),M(b),M(c),.005),mat,group)
+    obj.position.set(M(x),M(y),M(z))
+    return obj
+  }
   if(o.type==='column'||o.type==='beam'){
     const finish=material(o.color??'#f8f7f2')
     if(o.outline)floor(o.outline.map(([x,z])=>[x*w,z*d]),h,h,finish,group)
@@ -236,7 +163,7 @@ function makeElement(o,showCoffee=true) {
     }
   }else if(o.type==='radiator'){
     part(0,h/2,0,w*.55,h,d)
-    for(let i=0;i<8;i++)part(w*.25,h/2,(i-3.5)*d/8,w*.54,h*.91,d*.057)
+    for(let i=0;i<22;i++)part(w*.25,h/2,(i-10.5)*d/22,w*.54,h*.91,d*.029)
   }else if(o.type==='step'){
     if(o.outline)floor(o.outline.map(([x,z])=>[x*w,z*d]),h,h,[oak,edge],group)
     else part(0,h/2,0,w,h,d,oak)
@@ -259,17 +186,25 @@ function makeElement(o,showCoffee=true) {
       part(w*.17,h+174,d*.16,w*.24,30,d*.13,metal)
     }
   }else{
-    part(0,(h-40)/2,0,w,h-40,d)
-    part(0,h-20,0,w+10,40,d+8,edge)
+    part(0,h*.05,-30,w-12,h*.1,d-64,material('#807c74'))
+    part(0,h*.51,-12,w-3,h*.82,d-25,material('#817e76'))
+    const stone=material('#cfc6b8',{map:interiorTextures().stone,bumpMap:interiorTextures().wallBump,bumpScale:.0018,roughness:.43})
+    part(0,h-20,0,w+10,40,d+20,stone)
+    if(o.type==='sink'||o.type==='stove'){
+      part(0,h+285,-d/2+8,w+25,570,16,material('#d9deda',{map:interiorTextures().tile,roughness:.27}))
+      part(0,h+18,-d/2+17,w+25,36,23,stone)
+    }
     for(const x of [-w*.25,w*.25]){
-      part(x,h*.49,d*.49,w*.47,h*.78,17)
-      part(x,h*.79,d*.509,w*.24,12,18,metal)
+      part(x,h*.526,d*.477,w*.493,h*.849,20)
+      part(x,h*.81,d*.51,w*.24,15,28,metal)
     }
     if(o.type==='sink'){
       part(0,h+5,0,w*.65,10,d*.66,metal)
       part(-w*.13,h+12,0,w*.33,10,d*.46,dark)
-      part(w*.08,h+91,-d*.22,19,180,19,metal)
-      part(w*.017,h+175,-d*.13,145,19,22,metal)
+      const curve=new T.CatmullRomCurve3([[0,0],[0,212],[24,277],[90,306],[158,277],[182,198]].map(([z,y])=>new T.Vector3(-M(w*.13),M(h+y),M(-d*.293+z))))
+      shell(new T.TubeGeometry(curve,24,.013,12,false),metal,group)
+      part(-w*.13,h+44,-d*.293,39,88,39,metal)
+      for(let i=0;i<8;i++)part(w*(.09+i*.028),h+13,0,9,3,d*.49,edge)
     }
     if(o.type==='stove'){
       part(0,h+8,0,w*.62,16,d*.75,dark)
@@ -285,35 +220,40 @@ function makeElement(o,showCoffee=true) {
 
 export function makeThree(canvas, events) {
   let renderer
-  try {renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'})}catch{return null}
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7))
+  try {renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'})}catch{return null}
+  renderer.setPixelRatio(Math.min(2,Math.max(1.35,devicePixelRatio||1)))
   renderer.shadowMap.enabled=true
+  renderer.shadowMap.autoUpdate=false
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.outputColorSpace=T.SRGBColorSpace
   renderer.toneMapping=T.ACESFilmicToneMapping
-  renderer.toneMappingExposure=1.38
-  const scene=new T.Scene();scene.background=hex('#e9e7df')
+  renderer.toneMappingExposure=1.04
+  const scene=new T.Scene()
   const camera=new T.OrthographicCamera(-7,7,7,-7,.1,175)
   const photoCamera=new T.PerspectiveCamera(48,1,.035,160)
-  let photo=false, photoDrag=null, yaw=0, pitch=0, lens=12, reflectionTarget
+  const reflectionsPass=reflections(renderer), finishFrame=makeFinishingPass(renderer), softLight=floorShadows(renderer), indirect=windowLight(softLight.uniforms)
+  let photo=false, photoDrag=null, yaw=0, pitch=0, lens=19, exterior
+  const reflectionTarget=makeInteriorEnvironment(renderer)
+  scene.environment=reflectionTarget.texture
+  interiorTextures(render)
   const pictureRotation=new T.Euler(0,0,0,'YXZ')
   const pictureDirection=new T.Vector3()
   const orbit=new OrbitControls(camera,canvas)
   orbit.enableDamping=false;orbit.enablePan=true;orbit.minZoom=.44;orbit.maxZoom=4.6
   orbit.maxPolarAngle=Math.PI*.48;orbit.minPolarAngle=Math.PI*.03
-  const hemi=new T.HemisphereLight('#fffaf0','#9d927e',2.45)
+  const hemi=new T.HemisphereLight('#fffaf0','#9d927e',2.18)
   const sun=new T.DirectionalLight('#fff4e4',3.0);sun.position.set(-3,11,-3);sun.target.position.set(4,0,3)
-  sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.023
+  sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.009;sun.shadow.radius=5.4
   Object.assign(sun.shadow.camera,{left:-10,right:10,top:9,bottom:-9,near:.2,far:38})
   sun.shadow.camera.updateProjectionMatrix()
   scene.add(hemi,sun,sun.target)
-  const ground=shell(new T.PlaneGeometry(250,250),material('#e5e1d6'),scene)
-  ground.rotation.x=-Math.PI/2;ground.position.y=-.19;ground.castShadow=false
+  let ground
   const marker=new T.Mesh(new T.SphereGeometry(.075,14,9),new T.MeshBasicMaterial({color:'#d0893b'}))
   marker.visible=false;scene.add(marker)
   const wallStartDot=new T.Mesh(new T.SphereGeometry(.045,16,10),new T.MeshBasicMaterial({color:'#377961'}))
   wallStartDot.visible=false;scene.add(wallStartDot)
-  let root, shadowEnvelope, daylight, moving, picks=[], current, editMode=false, redrawPending=false, radius=7, tourFrame=null
+  let root, shadowEnvelope, daylight, moving, picks=[], current, editMode=false, redrawPending=false, radius=7, horizontalRadius=0, tourFrame=null
+  let lowerFront=true, focusId=null
   let navigation, walkFrame=null, walkTime=0, walkRoom=null
   const keys=new Set(), directionKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'])
   function stopWalking(){
@@ -343,29 +283,30 @@ export function makeThree(canvas, events) {
   }
   function setDaylight(light){
     daylight=light
-    if(shadowEnvelope)shadowEnvelope.visible=Boolean(light)
     marker.visible=!photo&&Boolean(light?.spot)
     if(light?.spot)marker.position.set(...light.spot.map(M))
-    if(!light){
-      scene.background.set('#e9e7df');hemi.intensity=2.45;sun.intensity=3
-      sun.color.set('#fff4e4');sun.position.set(-3,11,-3);sun.target.position.set(4,0,3);sun.castShadow=true
-    }else{
-      const [x,y,z]=light.vector
-      const b=current?bounds(scenePoints(current)):{left:0,right:10000,front:0,back:10000}
-      sun.target.position.set(M((b.right+b.left)/2),.4,M((b.front+b.back)/2))
-      sun.position.copy(sun.target.position).add(new T.Vector3(x,y,z).multiplyScalar(19))
-      sun.castShadow=light.direct>.015
-      sun.intensity=light.direct*3.75
-      sun.color.set('#fff6e8').lerp(hex('#ffb16a'),clamp(1-light.elevation/23,0,.8))
-      hemi.intensity=light.ambient
-      scene.background.set('#20242b').lerp(hex('#ebe7dd'),clamp(light.ambient/1.25,0,1))
-    }
-    if(photo){
-      const ambient=light?.ambient??1.35
-      scene.environmentIntensity=clamp(ambient*.43,.045,.86)
-      scene.background.set('#141a26').lerp(hex('#d9e6ef'),clamp(ambient/1.35,0,1))
-      hemi.intensity*=.78
-    }
+    const b=current?bounds(scenePoints(current)):{left:0,right:10000,front:0,back:10000}
+    const half=Math.max(4,Math.hypot(M(b.right-b.left),M(b.back-b.front))*.52+1)
+    const dir=light?.vector??[-.87,.38,.31]
+    sun.target.position.set(M((b.right+b.left)/2),1.2,M((b.front+b.back)/2))
+    sun.position.copy(sun.target.position).add(new T.Vector3(...dir).normalize().multiplyScalar(half+7))
+    Object.assign(sun.shadow.camera,{left:-half,right:half,top:half,bottom:-half,far:2*half+14})
+    sun.shadow.camera.updateProjectionMatrix()
+    sun.castShadow=(light?.direct??1)>.015
+    sun.intensity=(light?.direct??1)*(photo?6.18:8.7)
+    sun.color.set('#fff6e8').lerp(hex('#ffb16a'),clamp(1-(light?.elevation??21)/23,0,.8))
+    const ambient=light?.ambient??1.55
+    canvas.parentElement.classList.toggle('night-light',!photo&&ambient<.4)
+    const daylightFactor=clamp(ambient/1.48,0,1.3)
+    scene.environmentIntensity=(photo?.39:.41)*daylightFactor
+    scene.background=photo?exterior:null
+    scene.backgroundIntensity=daylightFactor**2*1.93
+    scene.backgroundBlurriness=.02
+    hemi.intensity=ambient*(photo?.27:.32)
+    hemi.color.set(ambient<.4?'#7a92c9':'#f6fbff')
+    hemi.groundColor.set('#c8b9a6')
+    indirect.setPower(daylightFactor)
+    renderer.shadowMap.needsUpdate=true
     render()
   }
   function render() {
@@ -378,7 +319,8 @@ export function makeThree(canvas, events) {
       const point=events.wallStart?.()
       wallStartDot.visible=Boolean(point)
       if(point)wallStartDot.position.set(M(point[0]),.04,M(point[1]))
-      renderer.render(scene,activeCamera)
+      reflectionsPass.render(scene,activeCamera)
+      finishFrame(scene,activeCamera)
       const points=new Map()
       for(const marker of current?.markers??[]){
         const coords=wallMarkerPosition(current,marker)
@@ -399,7 +341,8 @@ export function makeThree(canvas, events) {
     if(!w||!h)return
     renderer.setSize(w,h,false)
     const a=w/h
-    camera.left=-radius*a;camera.right=radius*a;camera.top=radius;camera.bottom=-radius
+    const frame=Math.max(radius,horizontalRadius/a)
+    camera.left=-frame*a;camera.right=frame*a;camera.top=frame;camera.bottom=-frame
     camera.updateProjectionMatrix()
     photoCamera.aspect=a;setLens(lens);render()
   }
@@ -421,10 +364,15 @@ export function makeThree(canvas, events) {
   }
   function fitPhoto(project,room){
     const view=interiorView(project,room)
-    if(!view)return
+    if(view)setPhotoView(view)
+  }
+  function setPhotoView(view){
+    stopWalking()
     walkRoom=view.room
     photoCamera.position.set(...view.eye.map(M))
     aimAt(view.target)
+    if(view.lens) setLens(view.lens)
+    events.cameraRoom?.(view.room)
   }
   function aimAt(point){
     photoCamera.lookAt(...point.map(M))
@@ -438,27 +386,33 @@ export function makeThree(canvas, events) {
     photo=enabled;orbit.enabled=!enabled;photoDrag=null
     stopWalking()
     stopTour()
-    if(enabled)reflectionTarget??=makeInteriorEnvironment(renderer)
-    scene.environment=enabled?reflectionTarget.texture:null
-    hemi.groundColor.set(enabled?'#c8b9a6':'#9d927e')
-    ground.visible=!enabled
-    renderer.toneMappingExposure=enabled?1.16:1.38
-    sun.shadow.radius=enabled?3.9:1
-    sun.shadow.normalBias=enabled?.009:.023
+    if(enabled)exterior??=courtyard()
+    renderer.toneMappingExposure=enabled?1.03:1.04
     setDaylight(daylight)
   }
   async function capturePhoto(){
-    if(!photo)throw new Error('Öffne zuerst den Rundgang.')
+    const activeCamera=photo?photoCamera:camera
     const [w,h]=[canvas.clientWidth,canvas.clientHeight]
-    if(!w||!h)throw new Error('Der Rundgang ist gerade nicht sichtbar.')
+    if(!w||!h)throw new Error('Die Ansicht ist gerade nicht sichtbar.')
     const max=Math.min(2400,renderer.capabilities.maxTextureSize)
     const scale=max/Math.max(w,h), ratio=renderer.getPixelRatio()
+    softLight.flush()
     const still=document.createElement('canvas')
     still.width=Math.round(w*scale);still.height=Math.round(h*scale)
     try{
       renderer.setPixelRatio(1);renderer.setSize(still.width,still.height,false)
-      renderer.render(scene,photoCamera)
-      still.getContext('2d').drawImage(canvas,0,0)
+      reflectionsPass.render(scene,activeCamera)
+      finishFrame(scene,activeCamera)
+      const ctx=still.getContext('2d')
+      if(!photo){
+        const palette=getComputedStyle(canvas),w=still.width,h=still.height
+        ctx.save();ctx.scale(w,h)
+        const paper=ctx.createRadialGradient(.44,.34,0,.44,.34,.72)
+        paper.addColorStop(0,palette.getPropertyValue('--canvas-light').trim())
+        paper.addColorStop(1,palette.getPropertyValue('--canvas').trim())
+        ctx.fillStyle=paper;ctx.fillRect(0,0,1,1);ctx.restore()
+      }
+      ctx.drawImage(canvas,0,0)
       return new Promise((resolve,reject)=>still.toBlob(blob=>{
         if(blob)resolve(blob)
         else reject(new Error('Das Foto konnte nicht gespeichert werden.'))
@@ -493,17 +447,29 @@ export function makeThree(canvas, events) {
   }
   canvas.addEventListener('pointerdown',stopTour,{capture:true})
   canvas.addEventListener('wheel',stopTour,{passive:true})
-  function localFitRadius(span) {
-    const aspect=canvas.clientHeight?canvas.clientWidth/canvas.clientHeight:1
-    return span*.56/Math.max(.45,aspect)
-  }
   function fit(project,room=null) {
     stopTour()
+    const previous=focusId
+    focusId=room?.id??null
+    if(!photo&&lastSelection&&previous!==focusId&&project===current)update(...lastSelection)
     const b=bounds(room?roomPoly(project,room):scenePoints(project)), x=M((b.right+b.left)/2),z=M((b.front+b.back)/2)
-    const span=Math.max(b.right-b.left,b.back-b.front)/1000
-    radius=Math.max(2,span*.56,localFitRadius(span))
-    camera.position.set(x+span*.80,span*.88,z+span*1.16)
-    camera.zoom=1;orbit.target.set(x,.28,z);orbit.update();resize()
+    const width=M(b.right-b.left), depth=M(b.back-b.front), span=Math.max(width,depth)
+    const points=room?roomPoly(project,room):scenePoints(project)
+    const extent=new T.Box3()
+    orbit.target.set(x,.85,z)
+    camera.position.copy(orbit.target).addScaledVector(new T.Vector3(.85,1.26,-1.14),Math.max(4,span))
+    camera.lookAt(orbit.target);camera.updateMatrixWorld()
+    for(const point of points){
+      for(const height of [-.2,M(ceilingHeight(project,point,room?.id))]){
+        const v=new T.Vector3(M(point[0]),height,M(point[1])).applyMatrix4(camera.matrixWorldInverse)
+        extent.expandByPoint(v)
+      }
+    }
+    const center=extent.getCenter(new T.Vector3()),size=extent.getSize(new T.Vector3())
+    center.z=0;center.applyQuaternion(camera.quaternion)
+    orbit.target.add(center);camera.position.add(center)
+    horizontalRadius=size.x*.56+.1;radius=Math.max(1.7,size.y*.565)
+    camera.zoom=1;orbit.update();resize()
   }
   function update(project,selected,roofOn,editing=false,target=null) {
     current=project;editMode=editing
@@ -515,7 +481,7 @@ export function makeThree(canvas, events) {
       const [type,id]=JSON.parse(item.mount.target)
       return type==='element'?[id]:[]
     })
-    const signature=JSON.stringify([photo,customCoffee,project.origin,project.points,project.walls,project.rooms,project.openings,project.balconies,project.roof,project.roofWindows,project.elements,roofOn,editing,['element','wall'].includes(target?.kind)?target.id:null])
+    const signature=JSON.stringify([photo,lowerFront,focusId,customCoffee,project.origin,project.points,project.walls,project.rooms,project.openings,project.balconies,project.roof,project.roofWindows,project.elements,roofOn,editing,['element','wall'].includes(target?.kind)?target.id:null])
     if(signature===architectureSignature){drawFurniture(project,selected);return}
     architectureSignature=signature
     if(root){
@@ -525,21 +491,30 @@ export function makeThree(canvas, events) {
       for(const m of mats)m.dispose()
     }
     root=new T.Group();scene.add(root);architecturePicks=[];wallPicks=[];wallEdges=[]
-    shadowEnvelope=new T.Group();shadowEnvelope.visible=Boolean(daylight);root.add(shadowEnvelope)
-    const photoMaterials=photo?interiorTextures():null
-    const plaster=photo?{bumpMap:photoMaterials.wallBump,bumpScale:.004,roughness:.93}:null
-    const ceilingMat=photo?material('#eeeae3',{...plaster,side:T.DoubleSide}):null
+    shadowEnvelope=new T.Group();root.add(shadowEnvelope)
+    ground?.material.map.dispose()
+    ground=null
+    if(!photo){
+      const plots=[...project.rooms.map(r=>roomPoly(project,r)),...project.balconies.map(b=>b.polygon)]
+      ground=slabShadow(plots,bounds(scenePoints(project)))
+      root.add(ground)
+    }
+    setDaylight(daylight)
+    indirect.update(project)
+    const photoMaterials=interiorTextures()
+    const plaster={bumpMap:photoMaterials.wallBump,bumpScale:.0005,roughness:.93}
+    const ceilingMat=photo?material('#faf9f5',{...plaster,side:T.DoubleSide}):null
     const skylight=photo?material('#becfd8',{transparent:true,opacity:.14,side:T.DoubleSide,roughness:.12,depthWrite:false}):null
     const shadowMat=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:T.DoubleSide})
     for(const part of ceilingSections(project)){
       const y=([x,z])=>part.base+part.rx*x+part.rz*z
       const outline=paths(part.outline,y), holes=part.holes.map(hole=>paths(hole,y))
       if(photo){
-        surface(root,outline,ceilingMat,holes)
+        surface(root,outline,ceilingMat,holes).userData.skipFloorShadow=true
         for(const hole of part.holes){
           const cx=hole.reduce((sum,p)=>sum+p[0],0)/hole.length,cz=hole.reduce((sum,p)=>sum+p[1],0)/hole.length
           const inset=hole.map(([x,z])=>[x+Math.sign(cx-x)*37,z+Math.sign(cz-z)*37])
-          surface(root,paths(hole,at=>y(at)-27),ceilingMat,[paths(inset,at=>y(at)-27)])
+          surface(root,paths(hole,at=>y(at)-27),ceilingMat,[paths(inset,at=>y(at)-27)]).userData.skipFloorShadow=true
           const glass=surface(root,paths(inset,at=>y(at)+14),skylight)
           glass.castShadow=false
           const opening=(project.roofWindows??[]).find(w=>intervalInside(windowOutline(w),[cx,cz]))
@@ -547,22 +522,24 @@ export function makeThree(canvas, events) {
         }
       }else surface(shadowEnvelope,outline,shadowMat,holes).receiveShadow=false
     }
-    const floorFinish=photo?{map:photoMaterials.maple,bumpMap:photoMaterials.woodBump,bumpScale:.004,roughness:.58}:{map:floorTextures(renderer)}
-    const skirt=photo?material('#e4ded3',{roughness:.69}):null
-    const wallMat=material(photo?'#eee8dd':'#ede5d6',plaster), plank=material(photo?'#f7e9d7':'#e0cbb0',floorFinish)
+    const floorFinish=photoMaterials.oakFinish
+    const skirt=material('#f5f2ea',{roughness:.62})
+    const wallMat=material('#f5f2eb',plaster), plank=material('#fffaf3',floorFinish)
     const translucentWall=wallMat.clone()
     Object.assign(translucentWall,{transparent:true,opacity:.36,depthWrite:false})
     const wallLine=new T.LineBasicMaterial({color:'#617b71',transparent:true,opacity:.68})
     const chosenLine=new T.LineBasicMaterial({color:'#368569'})
-    const edge=material('#8f806c'), tile=material('#aaa597'), rail=material('#494b46'), masonry=material('#c8baa3'), coping=material('#e1d3bd')
-    const glass=material(photo?'#cddce1':'#a3c9c9',{transparent:true,opacity:photo?.17:.38,roughness:photo?.075:.22,depthWrite:false})
-    const frameMat=material(photo?'#676d69':'#646759'), roofMat=material('#a28872',{transparent:true,opacity:.24,depthWrite:false,side:T.DoubleSide})
-    const planBounds=bounds(Object.values(project.points)), sx=planBounds.right-planBounds.left, sz=planBounds.back-planBounds.front
+    const edge=material('#54463e'), tile=material('#aa9f90',{map:photoMaterials.tile,roughness:.78}), rail=material('#333737',{metalness:.6,roughness:.42}), masonry=material('#c8baa3'), coping=material('#e1d3bd')
+    const glass=material('#d4e5e9',{transparent:true,opacity:photo?.055:.24,roughness:.085,depthWrite:false,envMapIntensity:1.5})
+    const handle=material('#917860',{roughness:.27,metalness:.75})
+    const frameMat=material('#eee9df',{roughness:.38}), roofMat=material('#a28872',{transparent:true,opacity:.24,depthWrite:false,side:T.DoubleSide})
+    const focus=project.rooms.find(r=>r.id===focusId)
+    const planBounds=bounds(focus?roomPoly(project,focus):Object.values(project.points)), sx=planBounds.right-planBounds.left, sz=planBounds.back-planBounds.front
     const localRoof=Boolean(project.roof.room)
-    const wetTile=material('#c3bcb0'), kitchenPlank=material(photo?'#f1e4d2':'#d8c6a7',floorFinish)
+    const wetTile=material('#cac3b9',{map:photoMaterials.tile,bumpMap:photoMaterials.tile,bumpScale:.007,roughness:.45}), kitchenPlank=material('#f9f2ea',floorFinish)
     for(const r of project.rooms){
       const poly=roomPoly(project,r)
-      const finish=localRoof?(r.id==='bath'?wetTile:r.id==='kitchen'?kitchenPlank:plank):plank
+      const finish=r.id==='bath'||/^(Bad|Bathroom|WC|Badezimmer)$/i.test(r.name)?wetTile:r.id==='kitchen'?kitchenPlank:plank
       floor(poly,0,142,[finish,edge],root)
       if(!photo&&roofOn&&!localRoof) {
         const roof=surface(root,paths(poly,p=>planeHeight(project.roof,p)),roofMat)
@@ -595,20 +572,23 @@ export function makeThree(canvas, events) {
         railing(root,a,b,-23,balcony.railingHeight??610,balcony.railing,balcony.railing==='masonry'?masonry:rail,coping)
       }
     }
+    const bathTile=material('#e4e6df',{map:photoMaterials.tile,bumpMap:photoMaterials.tile,bumpScale:.003,roughness:.28})
     for(const wall of project.walls){
       const f=wallFrame(project,wall)
       const {display}=wall, simplified=display==='hidden'||display==='outline'
       const selectedWall=target?.kind==='wall'&&target.id===wall.id
       const [ax,az]=f.a, [bx,bz]=f.b
-      const taller=(az<planBounds.front+sz*.09&&bz<planBounds.front+sz*.09)||(ax<planBounds.left+sx*.09&&bx<planBounds.left+sx*.09)
+      const taller=(az>planBounds.back-sz*.09&&bz>planBounds.back-sz*.09)||(ax<planBounds.left+sx*.09&&bx<planBounds.left+sx*.09)
       const at = t=>shift(f.a,f.dir,t)
-      const adjoining=photo&&wall.roofRoom?project.rooms.filter(r=>r.id!==wall.roofRoom&&r.points.includes(wall.a)&&r.points.includes(wall.b)):[]
+      const adjoining=(photo||focus&&focus.id!==wall.roofRoom)&&wall.roofRoom?project.rooms.filter(r=>r.id!==wall.roofRoom&&r.points.includes(wall.a)&&r.points.includes(wall.b)):[]
       const full=t=>{
         const point=at(t), low=wallHeight(project,wall,point)
         return Math.max(low,...adjoining.map(room=>ceilingHeight(project,point,room.id)))
       }
-      const displayFull=display&&display!=='auto'||photo||wall.fullHeight||taller||(!localRoof&&roofOn)||wall.id==='street-return'
-      const limit=displayFull?Infinity:localRoof?590:238
+      const front=Math.max(az,bz)<planBounds.front+sz*.105||Math.min(ax,bx)>planBounds.right-sx*.08
+      const section=lowerFront&&front&&!editing&&!roofOn&&!photo&&(!display||display==='auto')&&!wall.custom
+      const displayFull=!section&&(display&&display!=='auto'||photo||wall.fullHeight||taller||(!localRoof&&roofOn)||wall.id==='street-return')
+      const limit=displayFull?Infinity:section?445:590
       const wallPart=(a,b,low,max=Infinity)=>{
         if(b<=a)return
         const profile=roomSlope(project,wall.roofRoom)
@@ -630,8 +610,14 @@ export function makeThree(canvas, events) {
               if(display==='outline')wallEdges.push(edges)
             }
           }
-          if(photo&&low===0&&!simplified&&display!=='translucent'){
-            const molding=verticalWall(root,f,wall.thickness+15,start,end,0,Math.min(h0,54),Math.min(h1,54),skirt)
+          if(low===0&&!simplified&&display!=='translucent'){
+            if(wall.roofRoom==='bath'||wall.id==='bath-kitchen'||wall.id==='hall-bath'){
+              const side=wall.id==='bath-east'||wall.id==='hall-bath'?(wall.id==='bath-east'?1:-1):wall.id==='bath-south'?-1:1
+              const face={...f,a:shift(f.a,f.normal,side*(wall.thickness/2+4))}
+              const panel=verticalWall(root,face,8,start,end,0,Math.min(h0,limit,1100),Math.min(h1,limit,1100),bathTile)
+              if(panel){panel.userData.wall=wall;wallPicks.push(panel)}
+            }
+            const molding=verticalWall(root,f,wall.thickness+28,start,end,0,Math.min(h0,82),Math.min(h1,82),skirt)
             if(molding)molding.castShadow=false
           }
           if(!displayFull&&Math.max(h0,h1)>limit)verticalWall(shadowEnvelope,f,wall.thickness,start,end,Math.max(low,limit),h0,h1,shadowMat)
@@ -651,11 +637,26 @@ export function makeThree(canvas, events) {
           architecturePicks.push(mesh)
         }
         if(o.type==='door'&&!o.glazed&&o.motion!=='sliding'){
-          const closed=photo&&o.id==='entry'
-          if(!photo||closed){
+          const closed=displayFull&&o.id==='entry'
+          if(o.id==='entry'){
             const show=closed&&!simplified
-            const slab=verticalWall(show?root:shadowEnvelope,f,25,a,b,o.sill,o.sill+o.height,o.sill+o.height,show?frameMat:shadowMat)
-            if(show)openingPart(slab)
+            const slab=verticalWall(show?root:shadowEnvelope,f,36,a,b,o.sill,o.sill+o.height,o.sill+o.height,show?frameMat:shadowMat)
+            if(show){
+              openingPart(slab)
+              if(o.width>450&&o.height>1300){
+                const y=o.sill+Math.min(o.height*.52,1040)
+                for(const [low,high] of [[o.sill+146,y-120],[y+125,o.sill+o.height-142]]){
+                  openingPart(verticalWall(root,f,47,a+126,b-126,low,high,high,skirt))
+                  openingPart(verticalWall(root,f,51,a+143,b-143,low+16,high-16,high-16,frameMat))
+                }
+                const left=o.hinge==='right',knob=left?a+98:b-98
+                openingPart(verticalWall(root,f,105,knob-18,knob+18,y-53,y+38,y+38,handle))
+                for(const side of [-1,1]){
+                  const face={...f,a:shift(f.a,f.normal,side*56)}
+                  openingPart(verticalWall(root,face,19,knob-(left?0:112),knob+(left?112:0),y-9,y+10,y+10,handle))
+                }
+              }
+            }
           }
         }
         if(!simplified&&(displayFull||o.glazed||o.id==='kitchen-window')){
@@ -663,8 +664,28 @@ export function makeThree(canvas, events) {
           const jamb=(start,end)=>openingPart(verticalWall(root,f,wall.thickness*.66,start,end,o.sill,top,top,frameMat))
           jamb(a,a+42);jamb(b-42,b)
           openingPart(verticalWall(root,f,wall.thickness*.66,a,b,top-42,top,top,frameMat))
-          if(photo&&o.type==='window')verticalWall(root,f,wall.thickness+54,a,b,Math.max(0,o.sill-14),o.sill+12,o.sill+12,skirt)
+          if(displayFull){
+            const trim=(start,end,base,height)=>openingPart(verticalWall(root,f,wall.thickness+32,start,end,base,height,height,skirt))
+            trim(a-54,a+6,o.sill,top+54);trim(b-6,b+54,o.sill,top+54)
+            trim(a+6,b-6,top-5,top+54)
+            if(o.type==='window'||o.glazed){
+              const lip=(start,end,base,height)=>openingPart(verticalWall(root,f,wall.thickness*.52,start,end,base,height,height,skirt))
+              lip(a+42,a+68,o.sill+36,top-42);lip(b-68,b-42,o.sill+36,top-42)
+              lip(a+68,b-68,top-68,top-42)
+              if(o.width>1200&&o.leaves!==2)jamb((a+b)/2-24,(a+b)/2+24)
+              if(o.height>1700)lip(a+56,b-56,top-415,top-374)
+            }
+          }
+          if(o.type==='window')verticalWall(root,f,wall.thickness+54,a,b,Math.max(0,o.sill-14),o.sill+12,o.sill+12,skirt)
           if(o.type==='window'||o.motion==='sliding'||o.leaves===2||o.glazed){
+            if(o.width>410&&o.height>480){
+              const stem=o.leaves===2?o.at-17:o.hinge==='right'?a+51:b-51
+              const y=o.sill+o.height*.46
+              for(const side of [-1,1]){
+                const face={...f,a:shift(f.a,f.normal,side*(wall.thickness*.33+16))}
+                openingPart(verticalWall(root,face,28,stem-10,stem+10,y-99,y+26,y+26,handle))
+              }
+            }
             const pane=verticalWall(root,f,18,a+42,b-42,o.sill+42,top-42,top-42,glass)
             if(pane){pane.castShadow=false;openingPart(pane)}
             openingPart(verticalWall(root,f,wall.thickness*.65,a,b,o.sill,o.sill+42,o.sill+42,frameMat))
@@ -690,6 +711,7 @@ export function makeThree(canvas, events) {
       }
     }
     if(!photo)addStyling(project)
+    indirect.apply(root)
     drawFurniture(project,selected)
   }
 
@@ -711,8 +733,10 @@ export function makeThree(canvas, events) {
       object.traverse(o=>{
         if(o.isLight)o.shadow?.dispose()
         if(o.isLine||o.userData.photoContact){o.geometry.dispose();o.material.dispose()}
+        if(o.userData.litDiffuser)o.material.dispose()
       })
     }
+    reflectionsPass.reset()
     furnitureRoot.clear();picks=[...architecturePicks]
     const layout=activeLayout(project), assets=new Map(project.assets.map(a=>[a.id,a]))
     const visible=layout.items.filter(item=>inventoryStatus(assets.get(item.asset))!=='excluded')
@@ -720,42 +744,62 @@ export function makeThree(canvas, events) {
       const light=lightFor(assets.get(item.asset))
       return light?.shadows&&(item.lightOn??light.on)&&(!light.dimmable||(item.brightness??light.brightness)>0)
     }).sort((a,b)=>Number(b.id===selected)-Number(a.id===selected)).slice(0,4)
-    const retained=new Set()
+    const retained=new Set(),shadowLayout=[]
     for(const item of visible){
       const asset=assets.get(item.asset);if(!known(asset))continue
       const pose=itemPose(project,item), light=lightFor(asset)
-      const lod=visible.length>30&&item.id!==selected?0:1
+      const lod=visible.length>50&&item.id!==selected?0:1
       const opened=item.opened??0
       const file=asset.files?.find(f=>f.kind==='model'), imported=file&&savedModel(file.id,assetUpdated)
-      const key=JSON.stringify([asset.id,sizes(asset),asset.kind,asset.color,asset.physical,asset.plant,asset.physical?.photoTexture?[asset.image,asset.photoQuad,asset.photoRotate]:null,
-        light&&[light.type,light.x,light.y,light.z],opened,lod,photo])
+      const key=JSON.stringify([asset.id,asset.design,sizes(asset),asset.kind,asset.color,asset.physical,asset.plant,asset.physical?.photoTexture?[asset.image,asset.photoQuad,asset.photoRotate]:null,
+        light&&[light.type,light.x,light.y,light.z,light.type==='softbox'?light.pitch:null],opened,lod])
       const shape=new T.Group(), group=new T.Group()
+      if(!photo&&item.mount?.type==='wall'&&item.id!==selected){
+        const host=project.walls.find(w=>w.id===item.mount.wall)
+        const meshes=wallPicks.filter(m=>m.userData.wall===host)
+        if(meshes.length&&meshes.every(m=>{
+          m.geometry.computeBoundingBox()
+          return m.geometry.boundingBox.max.y<M(pose.y)
+        }))continue
+      }
       if(imported)shape.add(fitModel(imported,sizes(asset)))
       else{
         retained.add(key)
-        if(!templates.has(key))templates.set(key,makeFurniture(asset,{opened,detail:lod,ready:render,photo}))
+        if(!templates.has(key))templates.set(key,makeFurniture(asset,{opened,detail:lod,ready:render,photo:Boolean(lod)}))
         shape.add(templates.get(key).clone(true))
       }
       group.add(shape)
+      if(!light&&asset.kind!=='rug')shadowLayout.push([asset.id,pose,opened,lod,imported?.uuid,sizes(asset),asset.kind,asset.plant,asset.physical?.opacity])
       group.position.set(M(pose.x),M(pose.y),M(pose.z));group.rotation.y=-pose.rotation*Math.PI/180
+      const brightness=light&&(item.lightOn??light.on)?(light.dimmable?(item.brightness??light.brightness)/100:1):0
       shape.traverse(object=>{
         if(object.isMesh){
           object.userData.target={kind:'item',id:item.id};picks.push(object)
+          if(object.userData.mirror)reflectionsPass.add(object)
           if(light)object.castShadow=false
+          if(brightness&&object.material?.userData?.lampDiffuser){
+            object.material=object.material.clone()
+            object.material.emissive.set(light.kelvin>=3700?'#fff5eb':'#ffc981')
+            object.material.emissiveIntensity=brightness*2.35
+            object.userData.litDiffuser=true
+          }
         }
       })
       furnitureRoot.add(group)
-      if(light)lampLight(group,sizes(asset),light,item,shadowBudget.includes(item))
-      if(photo){
-        if(pose.y<3&&pose.y>=0&&asset.kind!=='rug'){
-          const [w,d,h]=sizes(asset)
-          const shade=new T.Mesh(new T.PlaneGeometry(M(w)*1.34,M(d)*1.34),
-            new T.MeshBasicMaterial({map:contactTexture(),opacity:h>500?.62:.36,transparent:true,depthWrite:false}))
-          shade.rotation.x=-Math.PI/2;shade.position.y=.003
-          shade.userData.photoContact=true;group.add(shade)
-        }
-        continue
+      if(light){
+        const source=lampLight(group,sizes(asset),light,item,shadowBudget.includes(item))
+        // Match physical candela values to the relative exposure of the daylight preview.
+        if(source)source.intensity*=light.distribution==="omni"?.104:.026
       }
+      if(asset.kind==='rug')shape.traverse(obj=>{obj.userData.skipFloorShadow=true})
+      if(pose.y<3&&pose.y>=0&&asset.kind!=='rug'){
+        const [w,d,h]=sizes(asset)
+        const shade=new T.Mesh(new T.PlaneGeometry(M(w)*1.34,M(d)*1.34),
+          new T.MeshBasicMaterial({map:contactTexture(),opacity:h>500?.62:.36,transparent:true,depthWrite:false}))
+        shade.rotation.x=-Math.PI/2;shade.position.y=.003
+        shade.userData.photoContact=true;group.add(shade)
+      }
+      if(photo)continue
       const marked=project.showStatus!==false&&statusColors[inventoryStatus(asset)]
       if(marked||item.id===selected){
         const error=!marked&&(events.findings??itemFindings)(project,item).issues.length>0
@@ -767,10 +811,13 @@ export function makeThree(canvas, events) {
         outline.renderOrder=3;furnitureRoot.add(outline)
       }
     }
+    indirect.apply(furnitureRoot)
+    softLight.update([root,furnitureRoot],bounds(scenePoints(project)),JSON.stringify(shadowLayout),render)
     if(templates.size>90)for(const [key,obj] of templates){
       if(!retained.has(key)){disposeTemplate(obj);templates.delete(key)}
       if(templates.size<=90)break
     }
+    renderer.shadowMap.needsUpdate=true
     render()
   }
 
@@ -891,10 +938,55 @@ export function makeThree(canvas, events) {
   canvas.addEventListener('blur',stopWalking)
   window.addEventListener('blur',stopWalking)
   canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop)
-  return {update,fit,fitPhoto,aimMarker:(project,mark)=>aimAt(wallMarkerPosition(project,mark)),setPhoto,setLens,capturePhoto,resize,toggleTour,stopTour,setDaylight,dropPoint:(e,mount)=>{
+  // Reuse the main WebGL context to photograph each visible inventory item.
+  // Read back only a small tile, never the main viewport.
+  const tileScene=new T.Scene(),tileCamera=new T.OrthographicCamera(-1,1,1,-1,.01,200)
+  const keyLight=new T.DirectionalLight('#fff4e6',2.24)
+  keyLight.position.set(-4,6,3)
+  tileScene.add(new T.HemisphereLight('#fff','#cfbda5',1.68),keyLight)
+  const tileWidth=288,tileHeight=144
+  const tileTarget=new T.WebGLRenderTarget(tileWidth,tileHeight,{samples:4,colorSpace:T.SRGBColorSpace})
+  const bytes=new Uint8Array(tileWidth*tileHeight*4)
+  function catalogPreview(canvas,asset){
+    const object=makeFurniture(asset,{detail:1,photo:true})
+    const [w,d,h]=sizes(asset).map(M)
+    object.scale.setScalar(1/Math.max(w,d,h))
+    const center=new T.Box3().setFromObject(object).getCenter(new T.Vector3())
+    object.position.sub(center)
+    tileCamera.position.set(1.7,asset.kind==='rug'?4:1.55,4.2)
+    tileCamera.lookAt(0,0,0);tileCamera.updateMatrixWorld()
+    const projected=new T.Box3().setFromObject(object).applyMatrix4(tileCamera.matrixWorldInverse)
+    const extent=projected.getSize(new T.Vector3())
+    const span=Math.max(extent.y*.56,extent.x*.29)
+    Object.assign(tileCamera,{top:span,bottom:-span,left:-span*2,right:span*2})
+    tileCamera.updateProjectionMatrix()
+    tileScene.add(object)
+    const previous=renderer.shadowMap.needsUpdate
+    try{
+      renderer.setRenderTarget(tileTarget)
+      renderer.render(tileScene,tileCamera)
+      renderer.readRenderTargetPixels(tileTarget,0,0,tileWidth,tileHeight,bytes)
+      canvas.width=tileWidth;canvas.height=tileHeight
+      const ctx=canvas.getContext('2d'),image=ctx.createImageData(tileWidth,tileHeight)
+      for(let y=0;y<tileHeight;y++){
+        const start=(tileHeight-1-y)*tileWidth*4
+        image.data.set(bytes.subarray(start,start+tileWidth*4),y*tileWidth*4)
+      }
+      ctx.putImageData(image,0,0)
+    }finally{
+      renderer.shadowMap.needsUpdate=previous;renderer.setRenderTarget(null)
+      tileScene.remove(object);disposeTemplate(object)
+    }
+  }
+  return {setLowerFront(value){lowerFront=value;if(lastSelection)update(...lastSelection)},catalogPreview,update,fit,fitPhoto,setPhotoView,aimMarker:(project,mark)=>aimAt(wallMarkerPosition(project,mark)),setPhoto,setLens,capturePhoto,resize,toggleTour,stopTour,setDaylight,dropPoint:(e,mount)=>{
     cast(e)
-    const elevated=['edge','surface','wall'].includes(mount)?ray.intersectObjects(picks,false)[0]?.point:null
+    const elevated=['edge','surface','wall'].includes(mount)?ray.intersectObjects(mount==='wall'?wallPicks:picks,false)[0]?.point:null
     const p=elevated??ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3())
+    if(photo&&p&&!elevated){
+      if(!current.rooms.some(room=>intervalInside(roomPoly(current,room),[p.x*1000,p.z*1000])))return null
+      const wallHit=ray.intersectObjects(wallPicks,false)[0]
+      if(wallHit&&wallHit.distance+.025<ray.ray.origin.distanceTo(p))return null
+    }
     return p?[p.x*1000,p.z*1000]:null
   },zoom:delta=>{stopTour();camera.zoom=clamp(camera.zoom*delta,.44,4.6);camera.updateProjectionMatrix();render()}}
 }
@@ -902,6 +994,12 @@ export function makeThree(canvas, events) {
 export function makePlan(canvas, events) {
   const g=canvas.getContext('2d')
   let current, selected, roofOn, scale, cx=0,cz=0,userZoom=1, interaction, editMode=false, target=null, daylight=null, focusRoom=null
+  let paperColors
+  function updatePalette(){
+    const styles=getComputedStyle(canvas)
+    paperColors=['paper','grid','major','legend'].map(name=>styles.getPropertyValue('--plan-'+name).trim())
+    draw()
+  }
   const measure=()=>{
     if(canvas.hidden||!canvas.clientWidth)return false
     const d=Math.min(devicePixelRatio||1,2)
@@ -919,12 +1017,14 @@ export function makePlan(canvas, events) {
   function line(a,b){g.beginPath();g.moveTo(...toPx(a));g.lineTo(...toPx(b));g.stroke()}
   function draw() {
     if(!current||!measure())return
+    const [paper,minorGrid,majorGrid,legend]=paperColors
     const room=current.rooms.find(r=>r.id===focusRoom)
     const w=canvas.clientWidth,h=canvas.clientHeight,b=bounds(room?roomPoly(current,room):scenePoints(current))
     if(!interaction?.drag)scale=Math.min(w*.73/(b.right-b.left||1),h*.76/(b.back-b.front||1))*userZoom
-    g.clearRect(0,0,w,h);g.fillStyle='#f5f2ec';g.fillRect(0,0,w,h)
+    g.clearRect(0,0,w,h);g.fillStyle=paper;g.fillRect(0,0,w,h)
     for(const increment of [250,1000]){
-      g.strokeStyle=increment===250?'#ebe7df':'#e0ddd4';g.lineWidth=1
+      if(increment*scale<6)continue
+      g.strokeStyle=increment===250?minorGrid:majorGrid;g.lineWidth=1
       const [left,top]=fromPx(0,0),[right,bottom]=fromPx(w,h)
       for(let x=Math.floor(left/increment)*increment;x<=right;x+=increment)line([x,top],[x,bottom])
       for(let z=Math.floor(top/increment)*increment;z<=bottom;z+=increment)line([left,z],[right,z])
@@ -935,7 +1035,7 @@ export function makePlan(canvas, events) {
       g.lineWidth=item.railing==='masonry'?3:1.5
       for(let i=0;i<item.polygon.length;i++)if(!(item.openEdges??[0]).includes(i))line(item.polygon[i],item.polygon[(i+1)%item.polygon.length])
     }
-    for(const room of current.rooms){polygon(roomPoly(current,room));g.fillStyle='#ede0ca';g.fill()
+    for(const room of current.rooms){polygon(roomPoly(current,room));g.fillStyle=room.id===focusRoom?'#f0e2d0':'#faf2e5';g.fill()
       if(roofOn&&!current.roof.room){
         const [x,y]=toPx([b.left,b.front]), [,end]=toPx([b.right,b.back])
         const grad=g.createLinearGradient(x,y,x,end);grad.addColorStop(0,'#b56e5869');grad.addColorStop(1,'#f9eadc10')
@@ -963,7 +1063,7 @@ export function makePlan(canvas, events) {
       if(wall.display==='hidden')continue
       const frame=wallFrame(current,wall)
       const picked=target?.kind==='wall'&&target.id===wall.id
-      g.strokeStyle=picked?'#377961':'#696458';g.lineWidth=Math.max(2,wall.thickness*scale)
+      g.strokeStyle=picked?'#377961':'#554b40';g.lineWidth=Math.max(2,wall.thickness*scale)
       if(wall.display==='outline'){
         g.lineWidth=1.3;g.setLineDash([4,4]);line(frame.a,frame.b);g.setLineDash([]);continue
       }
@@ -971,7 +1071,7 @@ export function makePlan(canvas, events) {
       line(frame.a,frame.b)
       for(const o of current.openings.filter(o=>o.wall===wall.id)){
         const a=shift(frame.a,frame.dir,o.at-o.width/2),b=shift(frame.a,frame.dir,o.at+o.width/2)
-        g.strokeStyle='#eadeca';line(a,b)
+        g.strokeStyle='#f4e9d8';line(a,b)
         g.lineWidth=2
         if(o.type==='window'||o.motion==='sliding'||o.leaves===2||o.glazed){
           g.strokeStyle='#6e8c8e';line(a,b)
@@ -1043,7 +1143,7 @@ export function makePlan(canvas, events) {
     for(const room of current.rooms){
       const poly=roomPoly(current,room).map(toPx), bb=bounds(poly), center=(bb.left+bb.right)/2
       const height=bb.back-bb.front
-      for(const row of [.22,.5,.75]){
+      for(const row of height<48?[.5,.28,.72]:[.22,.5,.75]){
         if(planLabel(room.name,[center,bb.front+height*row],12,'#635b4d',poly))break
       }
     }
@@ -1051,8 +1151,8 @@ export function makePlan(canvas, events) {
       planLabel(name,point,size,color)
     }
     if(current.origin==='schematic'){
-      g.font='600 11px system-ui';g.fillStyle='#6e6253';g.textAlign='left';g.fillText('Abendsonne (West)',13,h-14)
-      g.textAlign='right';g.fillText('Morgensonne (Ost)',w-13,h-14)
+      g.font='600 10px ui-monospace, monospace';g.fillStyle=legend;g.textAlign='left';g.fillText('WEST',16,h-15)
+      g.textAlign='right';g.fillText('OST',w-16,h-15)
     }
     if(daylight?.vector[1]>0){
       const [vx,,vz]=daylight.vector, length=Math.hypot(vx,vz)||1
@@ -1081,6 +1181,16 @@ export function makePlan(canvas, events) {
         g.fillStyle=focus?'#265a40':handle.kind==='opening'||handle.kind==='roof-window'?'#65949d':'#629276';g.fill()
         g.lineWidth=1.1;g.strokeStyle='#fffcf5';g.stroke()
       }
+    }
+    const metres=[100,50,20,10,5,2,1,.5,.2,.1].find(m=>m*1000*scale<=76)
+    if(metres&&w>220&&h>200){
+      const length=metres*1000*scale, left=(w-length)/2, right=left+length, y=h-14
+      g.fillStyle=paper
+      g.fillRect(left-7,y-19,length+14,25)
+      g.strokeStyle=legend;g.lineWidth=1;g.beginPath()
+      g.moveTo(left,y-3);g.lineTo(left,y);g.lineTo(right,y);g.lineTo(right,y-3);g.stroke()
+      g.font='500 10px ui-monospace, monospace';g.fillStyle=legend;g.textAlign='center'
+      g.fillText(String(metres).replace('.',',')+' m',w/2,y-5)
     }
   }
   function visibleItems(){
@@ -1160,7 +1270,7 @@ export function makePlan(canvas, events) {
   canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop)
   canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?1.11:.9)},{passive:false})
   function zoom(d){userZoom=clamp(userZoom*d,.34,5);draw()}
-  return {update:(p,id,roof,editing=false,selection=null)=>{current=p;selected=id;roofOn=roof;editMode=editing;target=selection;draw()},fit,resize:draw,zoom,dropPoint:pointer,setDaylight:light=>{daylight=light;draw()}}
+  return {update:(p,id,roof,editing=false,selection=null)=>{current=p;selected=id;roofOn=roof;editMode=editing;target=selection;draw()},fit,resize:draw,zoom,dropPoint:pointer,updatePalette,setDaylight:light=>{daylight=light;draw()}}
 }
 
 export function thumbnail(canvas,asset) {
@@ -1241,7 +1351,7 @@ export function thumbnail(canvas,asset) {
 
 export function previewAsset(canvas,asset){
   let renderer
-  try{renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'})}catch{return null}
+  try{renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})}catch{return null}
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.6))
   const [w,d,h]=sizes(asset).map(M), span=Math.max(w,d,h)

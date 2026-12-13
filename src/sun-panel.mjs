@@ -1,10 +1,10 @@
 import {
-  berlinToday, clock, compass, daylightHours, directWindows, location,
+  berlinToday, clock, compass, daylightHours, directWindows, location, defaultLocation,
   makeBerlinClock, modelSunVector, solarPosition, tempelhofSunHours,
   weatherSeries, weatherUrl,
 } from './sunlight.mjs'
 
-const STORAGE='first-floor-studio-sun-v1'
+const storagePrefix='first-floor-studio-sun-v1'
 const german=new Intl.NumberFormat('de-DE',{maximumFractionDigits:1})
 const dateLabel=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',month:'long'})
 const between=(value,min,max)=>Number.isFinite(value)&&value>=min&&value<=max
@@ -12,8 +12,9 @@ const fraction=(value,max)=>Math.min(1,Math.max(0,value/max))
 const isDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))
 const display=time=>time===null?'–':clock(time)
 
-export function makeSunPanel(getProject,applyLight){
-  const preferences={...location, day:berlinToday(), minute:900, cloud:0, enabled:true}
+export function makeSunPanel(getProject,applyLight,id=''){
+  const STORAGE=storagePrefix+id
+  const preferences={...(getProject().origin==='schematic'?location:defaultLocation), day:berlinToday(), minute:900, cloud:0, enabled:true}
   try{
     const saved=JSON.parse(localStorage.getItem(STORAGE))
     if(saved&&isDay(saved.day))preferences.day=saved.day
@@ -84,6 +85,18 @@ export function makeSunPanel(getProject,applyLight){
     node('play').setAttribute('aria-pressed',String(playFrame!==null))
   }
 
+  function focusSpot(id, fallback){
+    daySettings()
+    stop(false);resume=null;active=true
+    selected=id;preferences.enabled=true
+    if(root)node('enabled').checked=true
+    const windows=spots.find(spot=>spot.id===id)?.windows??[]
+    const longest=[...windows].sort(([a,b],[c,d])=>(d-c)-(b-a))[0]
+    if(longest)preferences.minute=Math.round((longest[0]+longest[1])/2)
+    else if(fallback!==undefined)preferences.minute=fallback
+    drawDay();tick();write()
+  }
+
   function drawDay(){
     if(!root)return
     node('rise').textContent=display(daylight.rise)
@@ -97,12 +110,7 @@ export function makeSunPanel(getProject,applyLight){
       return '<button class="sun-spot" type="button" data-spot="'+id+'" aria-pressed="'+(selected===id)+'"><strong>'+label+'</strong><small>'+span+'</small></button>'
     }).join('')||'<p>Für diesen Grundriss sind keine Drehspots hinterlegt.</p>'
     for(const button of node('spots').querySelectorAll('[data-spot]'))button.onclick=()=>{
-      stop()
-      selected=selected===button.dataset.spot?null:button.dataset.spot
-      const windows=spots.find(spot=>spot.id===selected)?.windows??[]
-      const first=[...windows].sort(([a,b],[c,d])=>(d-c)-(b-a))[0]
-      if(first)preferences.minute=Math.round((first[0]+first[1])/2)
-      drawDay();tick();write()
+      focusSpot(selected===button.dataset.spot?null:button.dataset.spot)
     }
   }
 
@@ -122,7 +130,7 @@ export function makeSunPanel(getProject,applyLight){
     clearWeather()
     const request=new AbortController()
     const timeout=setTimeout(()=>request.abort(),7500)
-    pending=request;weatherNote='Schöneberg und Datum werden bei Open-Meteo abgefragt.'
+    pending=request;weatherNote='Gerundete Koordinaten und Datum werden bei Open-Meteo abgefragt.'
     tick()
     try{
       const response=await fetch(url,{signal:request.signal})
@@ -152,7 +160,7 @@ export function makeSunPanel(getProject,applyLight){
     root=element;active=true
     daySettings()
     root.innerHTML=`
-      <h3>Sonnenlicht</h3><p>Berliner Ortszeit für Schöneberg</p>
+      <h3>Sonnenlicht</h3><p>Ortszeit Berlin · Standort unten anpassen</p>
       <div class="sun-time">
         <label class="small-field">Datum <input type="date" data-sun="date" value="${preferences.day}"></label>
         <div class="sun-clock"><strong data-sun="hour"></strong><span data-sun="sun-position"></span></div>
@@ -182,13 +190,13 @@ export function makeSunPanel(getProject,applyLight){
         <summary>Wetter und Himmelslage</summary>
         <label class="small-field">Bewölkung <output data-sun="cloud-label"></output><input type="range" min="0" max="100" step="5" data-sun="cloud" value="${preferences.cloud}"></label>
         <button type="button" class="quiet outline" data-sun="weather"></button>
-        <p data-sun="weather-note" role="status"></p>
+        <p>Beim Laden erhält Open-Meteo Datum und gerundete Koordinaten.</p><p data-sun="weather-note" role="status"></p>
         <p data-sun="climate"></p>
         <p><a class="click-source" href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer">Wetterquelle</a> <a class="click-source" href="https://www.dwd.de/DWD/klima/beratung/ak/ak_103840_rw.pdf" target="_blank" rel="noopener noreferrer">DWD Klimawerte</a></p>
       </details>
       <details class="geometry">
         <summary>Standort und Ausrichtung</summary>
-        <p>Straßenkoordinaten als Näherung. Der Azimut der geraden West-Erkerfläche ist geschätzt. 0° = Norden, 90° = Osten.</p>
+        <p>Standardort ist Berlin. Gib deine Koordinaten und die Richtung der linken Außenwand ein. 0° = Norden, 90° = Osten. Die Uhr zeigt Berliner Ortszeit.</p>
         <div class="inline-fields two">
           <label class="small-field">Breitengrad <input type="number" step=".0001" min="-89.9" max="89.9" value="${preferences.latitude}" data-sun="latitude"></label>
           <label class="small-field">Längengrad <input type="number" step=".0001" min="-180" max="180" value="${preferences.longitude}" data-sun="longitude"></label>
@@ -201,8 +209,8 @@ export function makeSunPanel(getProject,applyLight){
       if(!isDay(e.target.value)){e.target.value=preferences.day;return}
       stop(false);resume=null;clearWeather();preferences.day=e.target.value;daySettings();drawDay();tick();write()
     }
-    node('time').oninput=e=>{stop(false);resume=null;preferences.minute=e.target.valueAsNumber;tick();write()}
-    node('cloud').oninput=e=>{clearWeather();preferences.cloud=e.target.valueAsNumber;tick();write()}
+    node('time').oninput=e=>{active=true;stop(false);resume=null;preferences.minute=e.target.valueAsNumber;tick();write()}
+    node('cloud').oninput=e=>{active=true;clearWeather();preferences.cloud=e.target.valueAsNumber;tick();write()}
     node('enabled').onchange=e=>{preferences.enabled=e.target.checked;tick();write()}
     node('weather').onclick=getWeather
     for(const button of root.querySelectorAll('[data-light-time]'))button.onclick=()=>preset(button.dataset.lightTime)
@@ -232,5 +240,5 @@ export function makeSunPanel(getProject,applyLight){
     root=null
     if(playFrame!==null)stop()
   }
-  return {mount,unmount,preview,preset,refresh:()=>{if(active){daySettings();tick()}}}
+  return {mount,unmount,preview,preset,focusSpot,dispose(){unmount();clearWeather()},pause(){stop(false);active=false},refresh:()=>{if(active){daySettings();tick()}}}
 }

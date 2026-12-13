@@ -1,4 +1,7 @@
 import * as T from '../vendor/three.module.min.js'
+import colorURL from './assets/wood-floor/wood_floor_diff_1k.jpg'
+import normalURL from './assets/wood-floor/wood_floor_nor_gl_1k.jpg'
+import roughnessURL from './assets/wood-floor/wood_floor_rough_1k.jpg'
 
 function canvasOf(width,height=width){
   const canvas=document.createElement('canvas')
@@ -6,50 +9,53 @@ function canvasOf(width,height=width){
   return [canvas,canvas.getContext('2d')]
 }
 
+// Poly Haven, Wood Floor by Dimitrios Savva (CC0). All three maps use
+// the same metre-based coordinates across rooms, openings and landings.
 let materials
-export function interiorTextures(){
+export function interiorTextures(ready){
   if(materials)return materials
-  const [wood,g]=canvasOf(1024),[relief,b]=canvasOf(1024),[wall,p]=canvasOf(128)
+  const [wall,p]=canvasOf(128)
   let seed=238
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
   const wrap=texture=>{texture.wrapS=texture.wrapT=T.RepeatWrapping;return texture}
-  const woodImage=g.createImageData(1024,1024),heightImage=b.createImageData(1024,1024)
-  const rows=12,size=1024
-  for(let row=0;row<rows;row++){
-    const cuts=[0,...[1,2,3].map(i=>i*256+(random()-.5)*153),size]
-    const boards=cuts.slice(1).map(()=>({tone:(random()-.5)*27,seed:random()*20,knot:random()*size}))
-    for(let y=Math.round(row*size/rows);y<Math.round((row+1)*size/rows);y++){
-      const v=y-row*size/rows
-      let k=0
-      for(let x=0;x<size;x++){
-        if(x>=cuts[k+1])k++
-        const board=boards[k], linear=(x+board.seed*70)%size, distance=x-board.knot
-        const curl=Math.exp(-Math.abs(distance)*.009-Math.abs(v-44)*.046)*Math.sin(distance*.047)*9
-        const fine=Math.sin((v+curl)*2.18+Math.sin(linear*.011+board.seed)*2.4)*3
-        const grain=Math.sin((v+curl)*.24+Math.sin(linear*.004+board.seed)*1.6)*5
-        const pore=(random()-.5)*9
-        const seam=v<1.6||x-cuts[k]<1.6
-        const shade=board.tone+fine+grain+pore-(seam?29:0)
-        const index=(y*size+x)*4
-        woodImage.data.set([174+shade,137+shade*.94,101+shade*.84,255],index)
-        const h=seam?85:168+fine*2+grain+pore
-        heightImage.data.set([h,h,h,255],index)
-      }
-    }
+  const loader=new T.TextureLoader()
+  const oak=(url,srgb=false)=>{
+    const texture=wrap(loader.load(url,ready))
+    if(srgb)texture.colorSpace=T.SRGBColorSpace
+    texture.rotation=Math.PI/2
+    texture.repeat.set(1/1.7,1/1.7)
+    texture.anisotropy=8
+    return texture
   }
-  g.putImageData(woodImage,0,0);b.putImageData(heightImage,0,0)
+  const maple=oak(colorURL,true),woodNormal=oak(normalURL),woodRoughness=oak(roughnessURL)
   const plaster=p.createImageData(128,128)
   for(let i=0;i<plaster.data.length;i+=4){
     const v=177+random()*63
     plaster.data.set([v,v,v,255],i)
   }
   p.putImageData(plaster,0,0)
-  const maple=wrap(new T.CanvasTexture(wood)), woodBump=wrap(new T.CanvasTexture(relief)), wallBump=wrap(new T.CanvasTexture(wall))
-  maple.colorSpace=T.SRGBColorSpace
-  maple.anisotropy=woodBump.anisotropy=4
-  maple.repeat.set(.24,.47);woodBump.repeat.copy(maple.repeat)
+  const wallBump=wrap(new T.CanvasTexture(wall))
   wallBump.repeat.set(14,14)
-  materials={maple,woodBump,wallBump}
+  const [stoneSheet,s]=canvasOf(512)
+  s.fillStyle='#efece6';s.fillRect(0,0,512,512)
+  for(let i=0;i<14000;i++){
+    s.fillStyle=random()>.3?'#9b988e45':'#ffffff98'
+    s.beginPath();s.arc(random()*512,random()*512,random()*1.7,0,Math.PI*2);s.fill()
+  }
+  const stone=wrap(new T.CanvasTexture(stoneSheet))
+  const [tiles,t]=canvasOf(512)
+  t.drawImage(stoneSheet,0,0)
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+    t.fillStyle='rgba(255,255,255,'+(.35+random()*.62)+')'
+    t.fillRect(i*128,j*128,128,128)
+    t.strokeStyle='#b8b7b0';t.lineWidth=1.6;t.strokeRect(i*128,j*128,128,128)
+  }
+  const tile=wrap(new T.CanvasTexture(tiles))
+  tile.colorSpace=stone.colorSpace=T.SRGBColorSpace
+  tile.anisotropy=4
+  const oakFinish={map:maple,normalMap:woodNormal,normalScale:new T.Vector2(.47,.47),
+    roughnessMap:woodRoughness,roughness:.83,color:new T.Color(1.61,1.66,1.82)}
+  materials={oakFinish,wallBump,tile,stone}
   return materials
 }
 

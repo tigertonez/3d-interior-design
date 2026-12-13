@@ -119,7 +119,7 @@ export function verifyOpenings(project) {
     if(!wall)continue
     const {length}=wallFrame(project,wall)
     if(o.at-o.width/2<-.001||o.at+o.width/2>length+.001)throw new Error(o.name+' würde außerhalb der Wand liegen.')
-    if(project.origin==='schematic'&&project.openings.some(other=>other.id!==o.id&&other.wall===o.wall&&Math.abs(other.at-o.at)<(other.width+o.width)/2-.001))
+    if((project.origin==='schematic'||project.origin==='manual')&&project.openings.some(other=>other.id!==o.id&&other.wall===o.wall&&Math.abs(other.at-o.at)<(other.width+o.width)/2-.001))
       throw new Error('Öffnungen auf derselben Wand brauchen getrennte Positionen.')
   }
 }
@@ -617,9 +617,18 @@ export function validateProject(project) {
   check(project?.format==='first-floor-studio'&&project.version===1,'Unbekanntes Studio-Dateiformat.')
   check(label(project.name)&&['synthetic','manual','openplan','schematic'].includes(project.origin),'Projektname oder Herkunft fehlt.')
   check(project.points&&typeof project.points==='object','Geometrie fehlt.')
+  if(project.wallSize!==undefined)check(numeric(project.wallSize,50,600),'Ungültige Wandstärke.')
   const vertices=Object.entries(project.points)
   check(vertices.length>=3&&vertices.length<=200&&vertices.every(([id,p])=>label(id)&&coords(p)),'Ungültige Grundrisspunkte.')
   check(allowedList(project.rooms,35)&&project.rooms.length&&unique(project.rooms)&&project.rooms.every(r=>label(r.name)&&Array.isArray(r.points)&&r.points.length>=3&&r.points.length<=200&&r.points.every(id=>Object.hasOwn(project.points,id))&&validOutline(roomPoly(project,r))),'Ungültige Raumgrenzen.')
+  if(project.references!==undefined){
+    const roomIds=idSet(project.rooms)
+    check(allowedList(project.references,48)&&unique(project.references)&&project.references.every(ref=>
+      fileReference(ref)&&(ref.roomId===undefined||roomIds.has(ref.roomId))&&
+      (ref.note===undefined||shortText(ref.note,240))&&
+      (ref.role===undefined||['room','detail','plan','other'].includes(ref.role))
+    ),'Ungültige Wohnungsreferenzen.')
+  }
   check(allowedList(project.walls,160)&&unique(project.walls)&&project.walls.every(w=>label(w.name)&&Object.hasOwn(project.points,w.a)&&Object.hasOwn(project.points,w.b)&&wallFrame(project,w).length>=20&&numeric(w.thickness,10,2000)&&
     (w.display===undefined||Object.hasOwn(wallDisplays,w.display))&&(w.custom===undefined||typeof w.custom==='boolean')&&
     (w.height===undefined||w.custom&&numeric(w.height,100,12000))),'Ungültige Wand.')
@@ -668,7 +677,7 @@ export function importOpenPlan(raw, base) {
   check(Array.isArray(raw?.floors)&&raw.floors.length===1,'OpenPlan3D-Import unterstützt eine Ebene.')
   const floor=raw.floors[0]
   check(Array.isArray(floor.walls)&&floor.walls.length>=3&&floor.walls.length<=140&&Array.isArray(floor.rooms)&&floor.rooms.length,'Export muss Wände und gespeicherte Raumgrenzen enthalten.')
-  check(floor.walls.every(w=>!w.curvePoint&&w.start&&w.end),'Gekrümmte OpenPlan3D-Wände sind im Prototyp nicht importierbar.')
+  check(floor.walls.every(w=>!w.curvePoint&&w.start&&w.end),'Gekrümmte OpenPlan3D-Wände sind nicht importierbar.')
   const project={...structuredClone(base),name:String(raw.name||'Importierter Grundriss').slice(0,180),origin:'openplan',
     points:{},walls:[],rooms:[],openings:[],balconies:[],roofWindows:[],elements:[],markers:[],markerSequence:1,geometryNote:undefined,roof:{base:2500,rx:0,rz:0,source:'estimate',note:'Flache Ersatzdecke · Dachunterkante manuell nachtragen.'},
     layouts:[{id:'imported',name:'Import',items:[]}],active:'imported'}

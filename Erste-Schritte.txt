@@ -1,0 +1,32 @@
+First Floor Studio – deine Wohnung in 3D
+
+1. Entpacke die ZIP-Datei und öffne First-Floor-Studio.html am Computer in
+   einem aktuellen Browser, zum Beispiel Chrome. Du siehst eine fiktive
+   Beispielwohnung. Wähle oben „Neue Wohnung“.
+
+2. Beginne mit einem Raum. Miss Breite und Tiefe von Innenwand zu Innenwand
+   und die Höhe vom Boden bis zur Decke. Trage die Maße in Zentimetern ein.
+   Die vorgeschlagenen Zahlen sind Beispiele. Für geschätzte Werte kannst
+   du „Geschätzt“ stehen lassen.
+
+3. Wähle unter „Fotos & Grundriss“ mehrere Bilder aus. Hilfreich sind Fotos
+   aus jeder Ecke bei Tageslicht sowie Details von Türen, Fenstern und Böden.
+   Ordne jedes Bild einem Raum zu. Eine Notiz wie „Blick zum Balkon“ hilft.
+   Unter dem Wohnungsnamen findest du die Bilder später in „Fotos & Aufmaß“.
+
+4. Hast du einen maßstäblichen Grundriss als Bild? Wähle als Motiv
+   „Grundriss“ und dann „Raum im Grundriss messen“. Markiere zwei diagonal
+   gegenüberliegende Innenecken und gib die waagerechte Innenbreite ein.
+   Die App schätzt die Tiefe. Prüfe sie mit dem Maßband. Das funktioniert
+   bei geraden Plänen mit rechteckigen Räumen. Normale Zimmerfotos, Videos
+   und Scans dienen als Orientierung. Übertrage ihre Maße von Hand.
+
+5. Mit „Weiterer Raum“ fügst du den nächsten Raum an. „Wohnung erstellen“
+   öffnet das 3D-Modell. Prüfe die Positionen von Fenstern und Türen.
+   Jetzt kannst du Möbel platzieren oder den Rundgang starten.
+
+Dein Projekt bleibt im Browser auf diesem Gerät. Sichere es regelmäßig mit
+„Exportieren“, besonders bevor du Browserdaten löschst oder die App an einen
+anderen Ort verschiebst. Die exportierte JSON-Datei enthält auch deine Fotos
+und Anhänge. Gib sie nur gezielt weiter. Zum Öffnen klickst du oben auf den
+Wohnungsnamen und wählst „Projekt importieren“.

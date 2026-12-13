@@ -51,7 +51,7 @@ function seedEntries(){
     plant('plant-succulent','Kleine Sukkulente',[200,190,200],'succulent'),
     plant('plant-hanging','Hängepflanze',[550,480,690],'hanging'),
     make('extra-storage','Zusätzlicher Stauraum','cabinet',[850,480,1550],'#9a846d','planned'),
-    make('leber-mattress','Matratze aus der bisherigen Wohnung','mattress',[1600,2000,190],'#e3dbcd','conditional'),
+    make('leber-mattress',(typeof STUDIO_SETTINGS!=='undefined'&&STUDIO_SETTINGS.mattress)||'Matratze aus der bisherigen Wohnung','mattress',[1600,2000,190],'#e3dbcd','conditional'),
     make('sofa','Couch · mögliche Übernahme','sofa',[2050,850,800],'#d1c8b6','conditional',{
       status:'photo',detail:'Vorläufige Schätzung aus den lokalen Fotos 1 und 2',
     }),

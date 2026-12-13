@@ -1,6 +1,10 @@
-import { carryOverFurniture, makeSchoeneberg, updateAfterVisit, updateBathroom } from './schoeneberg.mjs'
-import { activeLayout, addPartition, assetRecord, bounds, ceilingHeight, cm, date, dimensions, evidenceNames, fieldLabels, freePosition, importOpenPlan, intervalInside, isMountedOn, itemFindings, itemPose, known, mm, mountingTargets, mountPlacement, movePlanTarget, newId, parseDimensions, rimforsa, roomPoly, safeUrl, sizes, validateProject, verifyOpenings, wallDisplays, wallFrame } from './model.mjs'
-import { initializeInventory,baristaExpress } from './inventory-seed.mjs'
+import {basicFurniture,withStudioLayout} from './furnish.mjs'
+import {demo,homeKey,starter,restore,initializeInventory,listingPhoto} from 'studio-profile'
+import {projectStore} from './project-store.mjs'
+import {setupPanel} from './setup.mjs'
+import {canExtend,insertOpening} from './apartment.mjs'
+import { activeLayout, addPartition, area, assetRecord, bounds, ceilingHeight, cm, date, dimensions, evidenceNames, fieldLabels, freePosition, importOpenPlan, intervalInside, isMountedOn, itemFindings, itemPose, known, mm, mountingTargets, mountPlacement, movePlanTarget, newId, parseDimensions, rimforsa, roomPoly, scenePoints, safeUrl, sizes, validateProject, verifyOpenings, wallDisplays, wallFrame } from './model.mjs'
+import { baristaExpress } from './inventory-seed.mjs'
 import { categories, categoryOf, inventoryStatus, kinds, lightFor, mounts, preferredMount, properties, statuses } from './inventory.mjs'
 import { inventoryEditor } from './inventory-editor.mjs'
 import { fileLimit, packFiles, readFile, storeFile, unpackFiles } from './inventory-files.mjs'
@@ -10,12 +14,29 @@ import { makePlan, makeThree, thumbnail, previewAsset } from './view.mjs'
 import {validPhotoQuad} from './photo-texture.mjs'
 import {markerReference, markerRoom} from './markers.mjs'
 import { makeSunPanel } from './sun-panel.mjs'
+import { makeInteriorNavigation } from './photo-camera.mjs'
+import { addShootingLayout,applyShootingLights,availableShootingSetups,shootingLayoutId } from './shooting.mjs'
 import { kleinanzeigenLink, listingKinds, readListing, suggestListingKind } from './listing.mjs'
-import { listingPhoto } from './listing-photos.mjs'
+
 
 const markup={
-  brand:'<path d="M3 20V11l9-7 9 7v9M7 20v-7l5-4 5 4v7M3 20h18M12 9v11"/>',
+  brand:'<path fill="currentColor" stroke="none" d="M1 6.3 12 0l11 6.3-4.1 2.4L12 4.8 5.1 8.7zM1 9l4.1 2.4v4.7l4 2.3v-4.7l4.1 2.3v8L1 17.1zm5.9 1.1L12 7.2l4.8 2.7-5 2.9zm7.9 5.4 8.2-4.7v6.3l-8.2 4.8z"/>',
+  palette:'<path d="M21 11a9 9 0 1 0-11 10c6 1 1-4 4-6 2-1 7 1 7-4Z"/><circle cx="7" cy="12" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="8" r="1"/>',
+  cloud:'<path d="M6 18a4.5 4.5 0 1 1 .3-9A6.2 6.2 0 0 1 18 10a4 4 0 0 1 0 8M9 16l2 2 4-5"/>',
+  expand:'<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/>',
+  shrink:'<path d="M9 4v5H4m11-5v5h5M4 15h5v5m11-5h-5v5"/>',
+  ruler:'<path d="m3 15 12-12 6 6L9 21zM7 11l2 2m1-5 2 2m1-5 2 2"/>',
+  moon:'<path d="M20 14A8 8 0 0 1 10 4 8.4 8.4 0 1 0 20 14z"/>',
+  spark:'<path d="m10 3 2.5 7L19 12l-6.5 2L10 21l-2.5-7L1 12l6.5-2zM19 2v5m-2.5-2.5h5"/>',
+  sunset:'<path d="M2 17h20M6 20h12M6 17a6 6 0 0 1 12 0M12 3v5M4 8l2 2m14-2-2 2"/>',
+  sofa:'<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M5 18v2m14-2v2"/><path d="M4 18a2 2 0 0 1-2-2v-3a2 2 0 1 1 4 0v1h12v-1a2 2 0 1 1 4 0v3a2 2 0 0 1-2 2z"/>',
+  kitchen:'<path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18m12 0V3q-5 2-5 10h5"/>',
+  bed:'<path d="M3 19v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 16h18M5 11V5h14v6m-7-6v6"/>',
+  bath:'<path d="M2 12h20m-18 0v2a5 5 0 0 0 5 5h6a5 5 0 0 0 5-5v-2m-14 0V5a2 2 0 0 1 4 0v1M8 6h4m-5 13-1 2m11-2 1 2"/>',
+  door:'<path d="M3 21h18M6 21V4h12v17m-3-9v1"/>',
+  storage:'<path d="M3 5h18v4H3zm2 4v11h14V9m-9 4h4"/>',
   'check-circle':'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  check:'<path d="m5 12 4 4 10-9"/>',
   upload:'<path d="M4 16v4h16v-4M12 16V4m-5 5 5-5 5 5"/>',download:'<path d="M4 16v4h16v-4M12 4v12m-5-5 5 5 5-5"/>',
   columns:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
@@ -42,6 +63,9 @@ const markup={
   folder:'<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   eye:'<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
   chevron:'<path d="m7 10 5 5 5-5"/>',
+  'arrow-left':'<path d="M19 12H5m6-6-6 6 6 6"/>',
+  'arrow-right':'<path d="M5 12h14m-6-6 6 6-6 6"/>',
+  search:'<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>',
   x:'<path d="m6 6 12 12M18 6 6 18"/>',
   fit:'<path d="M5 19h14M7 16v-4m5 4V8m5 8V5"/>',
 }
@@ -52,38 +76,25 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&
 const displayText=value=>String(value??'').replace(/\s*[·—]\s*/g,', ')
 const label=value=>esc(displayText(value))
 for(const i of document.querySelectorAll('i[data-icon]'))i.innerHTML=icon(i.dataset.icon).replace(/^<i[^>]*>|<\/i>$/g,'')
-const storageKey='first-floor-studio-schoeneberg-v4'
-const demo=initializeInventory(makeSchoeneberg())
-let project=structuredClone(demo)
-let loadMessage=''
+const store=projectStore(homeKey)
+let storageKey=homeKey,project,loadMessage=''
 try{
-  const raw=localStorage.getItem(storageKey)
-  if(raw) project=validateProject(JSON.parse(raw))
-  else{
-    const v3=localStorage.getItem('first-floor-studio-schoeneberg-v3')
-    const previous=v3??localStorage.getItem('first-floor-studio-schoeneberg-v2')??localStorage.getItem('first-floor-studio-schoeneberg-v1')
-    if(previous){
-      const data=validateProject(JSON.parse(previous))
-      if(data.origin!=='schematic')project=data
-      else if(!v3)project=carryOverFurniture(data,{...demo,inventoryVersion:undefined})
-      else{
-        try{project=updateBathroom(data,demo)}
-        catch{project=data;loadMessage='Dein angepasster Grundriss bleibt geöffnet. Das neue Bad passt darin noch nicht.'}
-      }
-    }
-  }
-}catch{loadMessage='Die gespeicherte Sitzung war nicht lesbar. Die Ausgangsskizze wurde geöffnet.'}
-try{project=updateAfterVisit(project)}
-catch{loadMessage='Die Korrekturen vom Wohnungsbesuch passen nicht zu deinem gespeicherten Grundriss.'}
-initializeInventory(project)
+  storageKey=store.initial(new URL(location.href).searchParams.get('flat'))
+  project=restore(store.read(storageKey),message=>loadMessage=message)
+}catch{
+  storageKey=store.keyForNew()
+  project=starter()
+  loadMessage='Der gespeicherte Stand war nicht lesbar. Das Beispiel wurde separat geöffnet.'
+}
 let itemId=activeLayout(project).items[0]?.id??null,assetId=null
-let inspect='room',mode='3d',roofOn=Boolean(project.roof.room),snapOn=true,editMode=false
+let inspect='room',mode='3d',roofOn=false,snapOn=true,editMode=false
 let selection=null,requestedSection=null,focusRoomId='',photoRoomId='',currentSun=null
 let wallId=project.walls[0]?.id,openingId=project.openings.find(o=>o.leaves===2)?.id??project.openings[0]?.id,balconyId=project.balconies[0]?.id
 let roofWindowId=project.roofWindows?.[0]?.id,elementId=project.elements?.[0]?.id
 let recover=[],foresee=[],proposal=null,saveTimer,toastTimer
 let dragStart=null,dragError=null,armedAsset=null,draggingAsset=null,marking=false,markerId=null
 let wallTool=null,wallStart=null
+let shootingSetupId=null
 const assetOf=id=>project.assets.find(a=>a.id===id)
 const picked=()=>activeLayout(project).items.find(i=>i.id===itemId)
 const currentAsset=()=>assetOf(picked()?.asset??assetId)
@@ -108,18 +119,24 @@ const summaryFindings=layout=>{
   const sample=layout.id===project.active?project:{...project,active:layout.id}
   return layout.items.filter(item=>inventoryStatus(assetOf(item.asset))!=='excluded').map(item=>({item,asset:assetOf(item.asset),...findingsFor(sample,item)}))
 }
+const studioLight={ambient:1.55,vector:[-.91,.36,-.21],direct:1,elevation:21}
 const stageHint=E('stage-hint')
+const areaFormat=new Intl.NumberFormat('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})
 const money=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:2})
 const sceneEvents={select:chooseTarget,inspect:chooseTarget,startDrag,endDrag,move:drag,pending:()=>Boolean(armedAsset),marking:()=>marking,mark:addMarker,markers:positionMarkers,
   wallTool:()=>wallTool,wallStart:()=>wallStart,cycleWall,drawWall,findings:findingsFor}
 const plan=makePlan(E('canvas-2d'),sceneEvents)
-const three=makeThree(E('canvas-3d'),{...sceneEvents,lensChange:syncPhotoLens,cameraRoom:id=>{photoRoomId=id;E('photo-room').value=id},tourChange:running=>{
+const three=makeThree(E('canvas-3d'),{...sceneEvents,lensChange:syncPhotoLens,cameraRoom:id=>{
+  photoRoomId=id
+  E('photo-room').value=id
+  syncRoomButtons()
+},tourChange:running=>{
   const button=E('tour-toggle')
   button.setAttribute('aria-pressed',String(running))
   const label=running?'Rundflug stoppen':'Rundflug starten'
   button.setAttribute('aria-label',label)
   button.title=label
-  button.innerHTML=icon(running?'pause':'play')+'<span>'+(running?'Rundflug stoppen':'Rundflug')+'</span>'
+  button.innerHTML=icon(running?'pause':'play')+'<span>Rundflug</span>'
 }})
 if(!three){
   mode='2d'
@@ -127,9 +144,11 @@ if(!three){
     E('switch-'+view).disabled=true;E('switch-'+view).title='WebGL 2 ist in diesem Browser nicht verfügbar.'
   }
 }
-const sunPanel=makeSunPanel(()=>project,light=>{
+const newSunPanel=()=>makeSunPanel(()=>project,light=>{
   currentSun=light;three?.setDaylight(light);plan.setDaylight(light)
-})
+  highlightPreset(!light?'':light.elevation< -6?'night':light.elevation<7?'evening':'day')
+},storageKey===homeKey&&project.origin==='schematic'?'':'-'+storageKey)
+let sunPanel=newSunPanel()
 
 function notice(msg) {
   E('toast').textContent=displayText(msg)
@@ -140,18 +159,19 @@ function notice(msg) {
 function persist() {
   clearTimeout(saveTimer)
   const menu=E('project-menu'), status=E('save-status'), control=menu.querySelector('summary')
-  try{
-    localStorage.setItem(storageKey,JSON.stringify(project))
-    status.innerHTML=icon('check-circle')+'Lokal gespeichert'
+  if(store.save(storageKey,project)){
+    status.innerHTML=icon('cloud')+'Lokal gespeichert'
+    status.removeAttribute('title')
     if(menu.hasAttribute('data-save-error')){
       delete menu.dataset.saveError
-      control.querySelector('i').outerHTML=icon('folder');control.removeAttribute('title')
+      control.title='Wohnung wechseln oder importieren'
     }
-  }catch{
-    status.innerHTML=icon('warning')+'Export empfohlen'
+    return true
+  }else{
+    status.innerHTML=icon('warning')+'Nur in diesem Tab'
     if(!menu.hasAttribute('data-save-error')){
-      menu.dataset.saveError='';control.querySelector('i').outerHTML=icon('warning')
-      control.title='Lokales Speichern fehlgeschlagen. Export empfohlen.'
+      menu.dataset.saveError='';status.title='Speichern fehlgeschlagen'
+      control.title='Nur in diesem Tab gespeichert. Exportiere die Wohnung vor dem Schließen.'
       notice(control.title)
     }
   }
@@ -233,9 +253,9 @@ function setStageHint(){
   $('.stage').classList.toggle('picking-wall',Boolean(wallTool))
   const prompt=marking?'Wand antippen. Esc beendet.':wallTool==='cycle'?'Wand anklicken, um die Darstellung zu wechseln.':
     wallTool==='draw'?(wallStart?'Endpunkt am Boden anklicken':'Startpunkt am Boden anklicken'):armedAsset?'Zum Platzieren in die Wohnung klicken.':''
-  const tip=mode==='photo'?'Gehen mit WASD, umsehen mit den Pfeiltasten':editMode
+  const tip=mode==='photo'?'WASD zum Gehen · Pfeiltasten zum Umsehen':editMode
     ?mode==='3d'?'Möbel und Bauteile ziehen':'Grüne Punkte für Wände, blaue für Türen und Fenster'
-    :mode==='3d'?'Möbel ziehen. Auf freier Fläche drehst du die Ansicht.':'Möbel ziehen. Auf freier Fläche verschiebst du die Ansicht.'
+    :mode==='3d'?'Ziehen zum Drehen':'Ziehen zum Verschieben'
   if(stageHint.textContent!==(prompt||tip))stageHint.textContent=prompt||tip
   stageHint.classList.toggle('is-action',Boolean(prompt))
 }
@@ -293,15 +313,18 @@ function syncPhotoLens(value){
   E('photo-lens-value').value=value+' mm'
 }
 function fitPhoto(reset=false){
-  if(reset){syncPhotoLens(12);three.setLens(12)}
+  if(reset){syncPhotoLens(19);three.setLens(19)}
   three.fitPhoto(project,project.rooms.find(r=>r.id===photoRoomId))
 }
 function frameMode(requested,{fit=false}={}) {
   const wasPhoto=mode==='photo'
   mode=requested!=='2d'&&three?requested:'2d'
   const photo=mode==='photo'
+  E('stage-view').dataset.mode=mode
   if(mode!=='3d')three?.stopTour()
   E('tour-toggle').hidden=mode!=='3d'
+  E('model-save').hidden=mode!=='3d'
+  E('section-toggle').hidden=mode!=='3d'
   E('canvas-3d').hidden=mode==='2d'
   E('canvas-3d').setAttribute('aria-label',photo?'Innenansicht auf Augenhöhe':'3D-Ansicht der Wohnung')
   E('canvas-2d').hidden=mode!=='2d'
@@ -315,10 +338,10 @@ function frameMode(requested,{fit=false}={}) {
   }
   if(photo!==wasPhoto){
     three.setPhoto(photo)
-    three.setDaylight(photo?sunPanel.preview():currentSun)
+    three.setDaylight(photo?(currentSun??studioLight):currentSun)
   }
-  if(photo)fitPhoto()
-  setStageHint();renderStage()
+  if(photo){if(!wasPhoto&&focusRoomId)photoRoomId=focusRoomId;fitPhoto()}
+  setStageHint();renderStage();syncRoomButtons()
   if(!photo&&(fit||focusRoomId))currentView()?.fit(project,focusRoom())
   else currentView()?.resize()
 }
@@ -342,16 +365,20 @@ function render(fit=false){
   if(!project.rooms.some(room=>room.id===photoRoomId))photoRoomId=(project.rooms.find(room=>room.id==='living')??project.rooms[0]).id
   cameraRoom.innerHTML=project.rooms.map(room=>'<option value="'+esc(room.id)+'">'+label(room.name)+'</option>').join('')
   cameraRoom.value=photoRoomId
-  const name=project.name==='Dachgeschoss · Schöneberg'?'Dachgeschoss in Schöneberg':displayText(project.name)
+  const name=project.name
   E('project-name').textContent=name
   document.title=name
   E('roof-toggle').setAttribute('aria-pressed',String(roofOn))
+  E('section-toggle').disabled=editMode||roofOn
   E('edit-toggle').setAttribute('aria-pressed',String(editMode))
+  E('stage-view').classList.toggle('editing',editMode)
   E('status-toggle').setAttribute('aria-pressed',String(project.showStatus!==false))
   E('rotation-bar').hidden=mode==='photo'||!rotatable()
   renderLayouts()
   const conflicts=summaryFindings(activeLayout(project)).filter(f=>f.issues.length).length
-  E('scene-status').textContent=conflicts?`${conflicts} ${conflicts===1?'Konflikt':'Konflikte'}`:''
+  const status=E('scene-status')
+  status.hidden=!conflicts
+  status.querySelector('span').textContent=`${conflicts} ${conflicts===1?'Konflikt':'Konflikte'}`
   E('undo').disabled=!recover.length
   E('redo').disabled=!foresee.length
   renderInspector()
@@ -360,7 +387,8 @@ function render(fit=false){
 let layoutMarkup=''
 function renderLayouts(){
   const list=E('layouts'), focused=document.activeElement?.dataset.layout
-  const markup=project.layouts.map(({id,name})=>`<button data-layout="${esc(id)}" title="${label(name)}">${label(name)}</button>`).join('')
+  const suggest=!STUDIO_PORTABLE&&project.origin==='schematic'&&!project.layouts.some(l=>l.id==='studio')&&project.layouts.length<25&&project.assets.length<=110&&project.walls.some(w=>w.id==='bedroom-north')&&!project.assets.some(a=>a.id.startsWith('studio-'))
+  const markup=(suggest?'<button data-layout="studio" title="Studio als zusätzliche Variante anlegen">+ Studio</button>':'')+project.layouts.map(({id,name})=>`<button data-layout="${esc(id)}" title="${label(name)}">${label(name)}</button>`).join('')
   if(markup!==layoutMarkup){list.innerHTML=markup;layoutMarkup=markup}
   for(const button of list.children){
     const active=button.dataset.layout===project.active
@@ -375,17 +403,41 @@ function renderLayouts(){
   }
 }
 function cardPicture(asset) {
-  return asset.image?`<img src="${esc(asset.image)}" alt="" decoding="async">`:`<canvas width="100" height="96" data-thumb="${esc(asset.id)}" aria-hidden="true"></canvas>`
+  return asset.image?`<img src="${esc(asset.image)}" alt="" decoding="async" draggable="false">`:`<canvas width="100" height="96" data-thumb="${esc(asset.id)}" aria-hidden="true"></canvas>`
 }
-function drawThumbnails(el) {for(const c of el.querySelectorAll('canvas[data-thumb]')){const a=assetOf(c.dataset.thumb);if(a)thumbnail(c,a)}}
+const tileObserver=three&&new IntersectionObserver(entries=>{
+  for(const entry of entries){
+    if(!entry.isIntersecting)continue
+    tileObserver.unobserve(entry.target)
+    const canvas=entry.target
+    const a=assetOf(canvas.dataset.thumb)
+    if(canvas.isConnected&&known(a))three.catalogPreview(canvas,a)
+  }
+},{root:E('library-cards'),rootMargin:'0px 120px'})
+function drawThumbnails(el) {
+  if(el===libraryCards)tileObserver?.disconnect()
+  for(const c of el.querySelectorAll('canvas[data-thumb]')){
+    const a=assetOf(c.dataset.thumb)
+    if(!a)continue
+    thumbnail(c,a)
+    if(el===libraryCards)tileObserver?.observe(c)
+    else if(three&&known(a))three.catalogPreview(c,a)
+  }
+}
+const libraryCards=E('library-cards')
+function syncLibraryNavigation(){
+  const {scrollLeft,scrollWidth,clientWidth}=libraryCards
+  E('library-back').disabled=scrollLeft<=1
+  E('library-forward').disabled=scrollLeft+clientWidth>=scrollWidth-1
+}
 let previousCards=[]
 function renderLibrary(){
-  const list=E('library-cards')
+  const list=libraryCards
   const search=displayText(E('inventory-search').value.trim()).toLocaleLowerCase('de')
   const category=E('category-filter').value, status=E('status-filter').value
   const matching=project.assets.filter(a=>(!status||inventoryStatus(a)===status)&&(!category||categoryOf(a)===category)&&
     (!search||[a.name,a.manufacturer,a.model,kinds[a.kind],categories[categoryOf(a)]].filter(Boolean).map(displayText).join(' ').toLocaleLowerCase('de').includes(search)))
-  const count=E('library-summary'), summary=matching.length===project.assets.length?`${matching.length} Einträge`:`${matching.length} von ${project.assets.length}`
+  const count=E('library-summary'), summary=matching.length===project.assets.length?`${matching.length}`:`${matching.length} von ${project.assets.length}`
   if(count.textContent!==summary)count.textContent=summary
   const cards=matching.map(a=>[a.id,a.name,a.kind,a.color,a.image,inventoryStatus(a),...sizes(a),a.plant?.potColor,a.plant?.leafColor,a.light?.type])
   const selected=inspect==='object'?currentAsset()?.id:null
@@ -397,14 +449,16 @@ function renderLibrary(){
   }
   if(list.firstElementChild&&cards.length===previousCards.length&&cards.every((values,i)=>values.every((v,j)=>v===previousCards[i][j]))){updateSelection();return}
   previousCards=cards
-  const top=list.scrollTop
+  const left=list.scrollLeft
   list.innerHTML=matching.map(a=>{
     const status=inventoryStatus(a), draggable=known(a)&&status!=='excluded'
-    return `<button class="asset-card" data-asset="${esc(a.id)}" aria-pressed="${a.id===selected}" draggable="${draggable}" title="${label(a.name)}${draggable?' (ins Modell ziehen)':''}">
-      <span aria-hidden="true">${cardPicture(a)}</span><span class="asset-info"><strong>${label(a.name)}</strong>
-      <small><span class="inventory-status ${status}">${statuses[status]}</span><span>${known(a)?cm(sizes(a)[0])+' cm breit':'Maße offen'}</span></small></span></button>`
+    return `<button class="asset-card" data-asset="${esc(a.id)}" aria-pressed="${a.id===selected}" draggable="${draggable}" title="${label(a.name)} · ${statuses[status]}${draggable?' (ins Modell ziehen)':''}">
+      <span class="asset-media-tile" aria-hidden="true">${cardPicture(a)}</span><span class="asset-info"><strong>${label(a.name)}</strong>
+      <small>${plainSize(a)}</small></span></button>`
   }).join('')||'<p>Keine passenden Inventareinträge.</p>'
-  drawThumbnails(list);list.scrollTop=top
+  drawThumbnails(list)
+  list.scrollLeft=left
+  syncLibraryNavigation()
 }
 function field(label,key,value,unit='mm',group='item-field',step=1){
   return `<label class="small-field"><span>${esc(label)}</span><span class="input-shell"><input type="number" aria-label="${esc(label)}" data-${group}="${esc(key)}" value="${esc(value)}" step="${step}"><span class="unit">${unit}</span></span></label>`
@@ -415,18 +469,76 @@ function selectField(caption,key,values,current,group){
 function button(label,action,ico,classes='quiet') {
   return `<button class="${classes}" data-action="${action}">${ico?icon(ico):''}${esc(label)}</button>`
 }
+function shootingPanel(){
+  if(STUDIO_PORTABLE||project.origin!=='schematic')return ''
+  if(project.active!==shootingLayoutId){
+    const saved=project.layouts.some(layout=>layout.id===shootingLayoutId)
+    const seed=project.layouts.find(layout=>layout.id==='baseline')??activeLayout(project)
+    return `<section class="shooting-panel">
+      <h3>Drehvorschlag</h3>
+      <p>Porträt am West-Erker, Kaffee im Hoflicht und eine Einstellung unter der Dachschräge.${saved?'':` Grundlage ist die Variante „${label(seed.name)}“.`}</p>
+      <button type="button" class="quiet outline" data-shooting="open">${icon('camera')}${saved?'Variante öffnen':'Als Variante anlegen'}</button>
+    </section>`
+  }
+  const setups=availableShootingSetups(project)
+  return `<section class="shooting-panel">
+    <h3>Drehvorschlag</h3>
+    <p>Vorschläge mit geschätzten Maßen, Materialien und Lichtwerten. Die Sonne folgt Datum und Grundriss. Der Vorhang zeigt die Stoffwirkung als Vorschau.</p>
+    <div class="item-actions shooting-presets" role="group" aria-label="Licht für den Drehvorschlag">
+      <button type="button" class="quiet outline" data-shooting="day">Tageslicht</button>
+      <button type="button" class="quiet outline" data-shooting="home">Wohnabend</button>
+      <button type="button" class="quiet outline" data-shooting="filming">Drehabend</button>
+    </div>
+    ${setups.map(setup=>`<details class="geometry" ${shootingSetupId===setup.id?'open':''}>
+      <summary>${label(setup.label)}</summary>
+      <p>${esc(setup.note)}</p>
+      <button type="button" class="quiet outline" data-shooting-camera="${esc(setup.id)}" ${!three?'disabled title="WebGL 2 ist nicht verfügbar"':''}>${icon('camera')}Kamera zeigen</button>
+    </details>`).join('')||'<p>Die gespeicherten Blickpunkte passen nicht mehr in diesen Grundriss.</p>'}
+  </section>`
+}
+
+function openShootingLayout(){
+  let skipped=[]
+  const ok=change(()=>{
+    skipped=addShootingLayout(project)
+    project.active=shootingLayoutId
+    inspect='light';selection=null;itemId=null;assetId=null
+  })
+  if(ok&&skipped.length)notice('Für diese Vorschläge fehlt ein passender Platz: '+skipped.join(', '))
+}
+function showShootingCamera(id){
+  const setup=availableShootingSetups(project).find(shot=>shot.id===id)
+  if(!setup||!three)return
+  const stand=makeInteriorNavigation(project).stand([setup.eye[0],setup.eye[2]])
+  photoRoomId=setup.room
+  shootingSetupId=id
+  frameMode('photo')
+  if(stand?.room===setup.room){
+    three.setPhotoView({...setup,eye:[setup.eye[0],Math.min(setup.eye[1],stand.eye[1]),setup.eye[2]]})
+    syncPhotoLens(setup.lens)
+  }else notice('Die vorgeschlagene Kameraposition ist belegt. Der Rundgang zeigt stattdessen den Raum.')
+  renderInspector()
+}
+function showShootingLight(scene){
+  if(!change(()=>applyShootingLights(project,scene)))return
+  const setup=availableShootingSetups(project).find(shot=>shot.id===shootingSetupId)
+  if(scene==='day'&&setup)sunPanel.focusSpot(setup.id,setup.minute)
+  else sunPanel.preset(scene==='day'?'day':'night')
+}
+
 function renderInspector(){
   for(const tab of document.querySelectorAll('[data-tab]')){
     const current=tab.dataset.tab===inspect
     tab.classList.toggle('current',current);tab.setAttribute('aria-pressed',current)
   }
   if(inspect==='light'){
+    const open=ui.querySelector('.light-fixtures')?.open??project.active!==shootingLayoutId
     sunPanel.mount(ui)
     const lamps=activeLayout(project).items.flatMap(i=>{
       const a=assetOf(i.asset)
       return lightFor(a)&&inventoryStatus(a)!=='excluded'?[lampControls(i,a)]:[]
     })
-    ui.insertAdjacentHTML('afterbegin',`<div class="light-fixtures"><h3>Leuchten in dieser Variante</h3>${lamps.join('')||'<p>Platziere eine Leuchte aus dem Inventar.</p>'}</div>`)
+    ui.insertAdjacentHTML('afterbegin',shootingPanel()+`<details class="geometry light-fixtures" ${open?'open':''}><summary>Leuchten in dieser Variante</summary>${lamps.join('')||'<p>Platziere eine Leuchte aus dem Inventar.</p>'}</details>`)
     return
   }
   sunPanel.unmount()
@@ -601,13 +713,49 @@ ui.addEventListener('click',async e=>{
   if(action==='marker-wall'){marking=false;chooseTarget({kind:'wall',id:mark.wall})}
   if(action==='marker-remove')change(()=>{project.markers=project.markers.filter(m=>m!==mark);markerId=null})
   if(action==='marker-copy'){
-    const url=new URL(location.href);url.hash='markierung-'+mark.id
+    const url=new URL(location.href);url.searchParams.set('flat',storageKey);url.hash='markierung-'+mark.id
     const ref=displayText(markerReference(project,mark))+'\n'+url.href
     try{await navigator.clipboard.writeText(ref);notice('Markierungsreferenz kopiert.')}
     catch{openDialog('Markierungsreferenz','<textarea rows="5" class="marker-copy" readonly>'+esc(ref)+'</textarea>');dialogContent.querySelector('textarea').select()}
   }
 })
 
+function syncRoomButtons(){
+  const focused=mode==='photo'?photoRoomId:focusRoomId
+  for(const path of ui.querySelectorAll('[data-map-room]'))path.classList.toggle('focused',path.dataset.mapRoom===focused)
+  for(const row of ui.querySelectorAll('[data-room-focus]')){
+    row.setAttribute('aria-pressed',String(row.dataset.roomFocus===focused))
+  }
+}
+function setRoomFocus(id){
+  if(mode==='photo'){
+    photoRoomId=id
+    E('photo-room').value=id
+    fitPhoto();E('canvas-3d').focus({preventScroll:true})
+  }else{
+    focusRoomId=id
+    E('focus-room').value=id
+    currentView()?.fit(project,focusRoom())
+  }
+  syncRoomButtons()
+}
+function roomIcon(name){
+  return [/wohn|living/i,/küch|kitchen/i,/schlaf|bed/i,/bad|bath|wc/i,/flur|hall/i,/abstell|storage/i].reduce((result,re,i)=>re.test(name)?['sofa','kitchen','bed','bath','door','storage'][i]:result,'plan')
+}
+function miniPlan(p){
+  const b=bounds(scenePoints(p)), width=b.right-b.left, depth=b.back-b.front, pad=Math.max(width,depth)*.054
+  const lines=p.walls.map(w=>'<path d="M'+p.points[w.a]+' L'+p.points[w.b]+'" stroke-width="'+w.thickness+'"/>').join('')
+  const openings=p.openings.map(o=>{
+    const f=wallFrame(p,p.walls.find(w=>w.id===o.wall))
+    const pt=t=>f.a.map((v,i)=>v+t*f.dir[i])
+    return '<path d="M'+pt(o.at-o.width/2)+' L'+pt(o.at+o.width/2)+'" stroke-width="'+(p.walls.find(w=>w.id===o.wall).thickness+40)+'"/>'
+  }).join('')
+  return `<svg viewBox="${b.left-pad} ${b.front-pad} ${width+pad*2} ${depth+pad*2}" aria-label="Grundriss">
+    ${p.balconies.map(b=>`<polygon points="${b.polygon.join(' ')}" fill="none" stroke="var(--muted)" stroke-width="65"/>`).join('')}
+    ${p.rooms.map(r=>`<polygon data-map-room="${esc(r.id)}" points="${roomPoly(p,r).join(' ')}"><title>${label(r.name)}</title></polygon>`).join('')}
+    <g pointer-events="none" stroke="currentColor" stroke-linecap="square">${lines}</g>
+    <g pointer-events="none" stroke="var(--white)">${openings}</g></svg>`
+}
 function renderRoom(){
   const wasOpen=new Set([...ui.querySelectorAll('details[open]')].map(d=>d.dataset.section))
   const opened=section=>wasOpen.has(section)||requestedSection===section?' open':''
@@ -618,12 +766,21 @@ function renderRoom(){
   const b=p.balconies.find(a=>a.id===balconyId)??p.balconies[0];balconyId=b?.id
   const roofWindow=p.roofWindows?.find(x=>x.id===roofWindowId)??p.roofWindows?.[0];roofWindowId=roofWindow?.id
   const element=p.elements?.find(x=>x.id===elementId)??p.elements?.[0];elementId=element?.id
-  const source=p.geometryNote?`<details class="geometry" data-section="source"${opened('source')}><summary>Grundrissquelle</summary><p>${label(p.geometryNote)}</p></details>`:''
+  const inner=canExtend(p)&&p.walls.filter(w=>!w.custom).every(w=>w.thickness===p.wallSize)
+  const rooms=p.rooms.map(room=>{
+    const poly=roomPoly(p,room),b=bounds(poly)
+    return {room,size:inner?(b.right-b.left-p.wallSize)*(b.back-b.front-p.wallSize)/1e6:area(poly)}
+  })
+  const basis=inner?'Innenfläche':'Modellfläche entlang der Wandachsen'
+  const total=rooms.reduce((sum,{size})=>sum+size,0)
+  const source=`<details class="geometry" data-section="source"${opened('source')}><summary>Grundrissquelle</summary>
+    ${p.geometryNote?`<p>${label(p.geometryNote)}</p>`:''}
+    <p>${basis} insgesamt ${areaFormat.format(total)} m².</p></details>`
   const zoneUi=(roof.zones??[]).map(zone=>{
     const r=p.rooms.find(r=>r.id===zone.room), right=bounds(roomPoly(p,r)).right
     return `<details class="geometry" data-section="roof-${esc(zone.room)}"${opened('roof-'+zone.room)}><summary>Dachschräge im ${label(r.name)}</summary><div class="inline-fields two">${field('Höhe an rechter Wand',zone.room+':height',Math.round(zone.base+zone.rx*right),'mm','zone-field')}${field('Steigung X',zone.room+':rx',zone.rx*100,'%','zone-field',.1)}</div><p>Geschätztes Profil. Dachfenster separat verschiebbar.</p></details>`
   }).join('')
-  const roofControls=`<details class="geometry" data-section="roof"${opened('roof')}><summary>${roof.room?'Dachschräge im Schlafzimmer':'Geneigte Innenfläche'}</summary><div class="inline-fields two">${field('Höhe bei 0/0','base',roof.base,'mm','roof-field')}${roof.room?field('Volle Deckenhöhe','level',roof.level,'mm','roof-field'):''}${field('Steigung X','rx',+(roof.rx*100).toFixed(2),'%','roof-field',.1)}${field('Steigung Z','rz',+(roof.rz*100).toFixed(2),'%','roof-field',.1)}</div><p>${mm(Math.min(...heights))} bis ${mm(Math.max(...heights))} (${label(evidenceNames[roof.source]??roof.source)})</p><label class="small-field">Messbeleg <input aria-label="Messbeleg der Dachfläche" data-roof-note value="${esc(roof.note)}"></label></details>`
+  const roofControls=`<details class="geometry" data-section="roof"${opened('roof')}><summary>${roof.room?'Dachschräge im Schlafzimmer':'Deckenhöhe und Neigung'}</summary><div class="inline-fields two">${field(roof.room?'Höhe bei 0/0':'Deckenhöhe','base',roof.base,'mm','roof-field')}${roof.room?field('Volle Deckenhöhe','level',roof.level,'mm','roof-field'):''}${field('Steigung X','rx',+(roof.rx*100).toFixed(2),'%','roof-field',.1)}${field('Steigung Z','rz',+(roof.rz*100).toFixed(2),'%','roof-field',.1)}</div><p>${mm(Math.min(...heights))} bis ${mm(Math.max(...heights))} (${label(evidenceNames[roof.source]??roof.source)})</p><label class="small-field">Messbeleg <input aria-label="Messbeleg der Dachfläche" data-roof-note value="${esc(roof.note)}"></label></details>`
   const objectFields=(obj,tag)=>`<div class="inline-fields two">${[['x','Mitte X'],['z','Mitte Z'],['width','Breite X'],['depth','Tiefe Z'],...(tag==='element-field'?[['bottom','Unterkante'],['height','Höhe'],['rotation','Drehung']]:[])].map(([id,label])=>field(label,id,obj[id]??0,id==='rotation'?'°':'mm',tag)).join('')}</div>`
   const roofWindowsUi=roofWindow?`<details class="geometry" data-section="roof-windows"${opened('roof-windows')}><summary>Dachfenster</summary>${selectField('Fenster','pick',p.roofWindows.map(x=>[x.id,x.name]),roofWindow.id,'roof-window-field')}${objectFields(roofWindow,'roof-window-field')}<p>Lage und Maße vorläufig.</p></details>`:''
   const elementsUi=element?`<details class="geometry" data-section="elements"${opened('elements')}><summary>Bauteile</summary>${selectField('Bauteil','pick',p.elements.map(x=>[x.id,x.name]),element.id,'element-field')}${objectFields(element,'element-field')}<label><input type="checkbox" data-element-visible ${element.visible?'checked':''}> In der Szene anzeigen</label><p>${label(element.note)}</p></details>`:''
@@ -636,9 +793,18 @@ function renderRoom(){
     <p>${wall.custom?'Freie Endpunkte.':'Gemeinsame Ecken werden mit verschoben.'}</p></details>
     ${wall.custom?'<button type="button" class="quiet remove" id="remove-free-wall">Freie Wand entfernen</button>':(wall.display??'auto')==='auto'?`<label class="sun-check"><input type="checkbox" data-wall-full ${wall.fullHeight?'checked':''}> In der 3D-Übersicht in voller Höhe</label>`:''}`:''
   const wallUi=`<details class="geometry" data-section="wall"${opened('wall')}><summary>Wände</summary>${wallTools}${wallFields}</details>`
-  const openingUi=o?`<details class="geometry" data-section="opening"${opened('opening')}><summary>Türen und Fenster</summary>${selectField('Öffnung','pick',p.openings.map(a=>[a.id,a.name]),o.id,'opening-field')}<div class="inline-fields two">${field('Mitte ab Wandstart','at',Math.round(o.at),'mm','opening-field')}${field('Breite','width',o.width,'mm','opening-field')}${field('Höhe','height',o.height,'mm','opening-field')}${field('Brüstung','sill',o.sill,'mm','opening-field')}${field('Geländerhöhe (0 = aus)','guardHeight',o.guardHeight??0,'mm','opening-field')}</div><div class="inline-fields two">${selectField('Bewegung','motion',[['hinged','Drehflügel'],['sliding','Schiebetür'],['fixed',o.type==='door'&&p.origin==='schematic'?'Anschlag offen':'Fest']],o.motion,'opening-field')}${selectField('Flügel','leaves',[[1,'Einflügelig'],[2,'Zweiflügelig']],o.leaves??1,'opening-field')}${selectField('Anschlag','hinge',[['left','Wandstart'],['right','Wandende']],o.hinge,'opening-field')}${selectField('Schwenkseite','side',[[1,'Links der Wand'],[-1,'Rechts der Wand']],o.side,'opening-field')}</div></details>`:''
+  const openingUi=o?`<details class="geometry" data-section="opening"${opened('opening')}><summary>Türen und Fenster</summary>${selectField('Öffnung','pick',p.openings.map(a=>[a.id,a.name]),o.id,'opening-field')}<div class="inline-fields two">${field('Mitte ab Wandstart','at',Math.round(o.at),'mm','opening-field')}${field('Breite','width',o.width,'mm','opening-field')}${field('Höhe','height',o.height,'mm','opening-field')}${field('Brüstung','sill',o.sill,'mm','opening-field')}${field('Geländerhöhe (0 = aus)','guardHeight',o.guardHeight??0,'mm','opening-field')}</div><div class="inline-fields two">${selectField('Bewegung','motion',[['hinged','Drehflügel'],['sliding','Schiebetür'],['fixed',o.type==='door'&&p.origin==='schematic'?'Anschlag offen':'Fest']],o.motion,'opening-field')}${selectField('Flügel','leaves',[[1,'Einflügelig'],[2,'Zweiflügelig']],o.leaves??1,'opening-field')}${selectField('Anschlag','hinge',[['left','Wandstart'],['right','Wandende']],o.hinge,'opening-field')}${selectField('Schwenkseite','side',[[1,'Links der Wand'],[-1,'Rechts der Wand']],o.side,'opening-field')}</div>${button('Öffnung entfernen','remove-opening','trash','quiet remove')}</details>`:''
   const balconyUi=b?`<details class="geometry" data-section="balcony"${opened('balcony')}><summary>Balkonflächen</summary>${selectField('Balkon','pick',p.balconies.map(a=>[a.id,a.name]),b.id,'balcony-field')}<div class="inline-fields two">${selectField('Brüstung','railing',[['plain','Schlichtes Metall'],['masonry','Mauerwerk'],['ornate','Verziertes Metall']],b.railing??'plain','balcony-field')}${field('Brüstungshöhe','railingHeight',b.railingHeight??610,'mm','balcony-field')}</div><div class="inline-fields two">${b.polygon.map(([x,z],i)=>field('Ecke '+(i+1)+' X',i+'x',x,'mm','balcony-field')+field('Ecke '+(i+1)+' Z',i+'z',z,'mm','balcony-field')).join('')}</div></details>`:''
-  ui.innerHTML='<div class="room-sections">'+wallUi+openingUi+elementsUi+roofControls+zoneUi+roofWindowsUi+balconyUi+source+'</div>'
+  ui.innerHTML=`<div class="room-heading"><h3>Räume</h3><span title="${basis}">${p.origin==='schematic'?'≈ ':''}${areaFormat.format(total)} m²</span></div>
+    <div class="map-preview">${miniPlan(project)}
+      <button class="icon-button" data-action="map" title="Grundriss öffnen" aria-label="Grundriss öffnen">${icon('expand')}</button>
+    </div>
+    <ul class="room-list">${rooms.map(({room,size})=>`<li><button class="room-row" data-room-focus="${esc(room.id)}" title="${basis}">${icon(roomIcon(room.name))}<span class="room-name">${label(room.name)}</span><small>${areaFormat.format(size)} m²</small></button></li>`).join('')}</ul>
+    ${STUDIO_PORTABLE&&p.active==='example'?`<div class="try-own"><strong>Deine Wohnung in 3D</strong><p>Starte mit einem Raum, Fotos und deinen Innenmaßen.</p>${button('Eigenes Projekt starten','start-flat','plus','primary')}</div>`:
+      `<div class="room-actions">${canExtend(p)?button('Raum hinzufügen','append-room','plus','quiet outline'):''}
+      ${button('Fotos & Aufmaß'+(p.references?.length?' ('+p.references.length+')':''),'show-photos','camera','quiet outline')}</div>`}
+    <div class="room-sections"><h4 class="section-label">Grundriss bearbeiten</h4><div class="opening-actions">${button('Tür','add-door','plus','quiet outline')}${button('Fenster','add-window','plus','quiet outline')}</div>${wallUi+openingUi+elementsUi+roofControls+zoneUi+roofWindowsUi+balconyUi+source}</div>`
+  syncRoomButtons()
   if(requestedSection){
     const detail=ui.querySelector(`[data-section="${requestedSection}"]`)
     if(detail)ui.scrollTop+=detail.getBoundingClientRect().top-ui.getBoundingClientRect().top-12
@@ -653,8 +819,9 @@ function renderChecks(){
     <details class="geometry"><summary>Wie geprüft wird</summary><p>Körper und Nutzungsfreiräume werden gegen Wände, Bauteile und platzierte Möbel geprüft. Raumtüren werden über 90° geprüft. Ablagen und Dachschrägen verwenden die jeweiligen Modellhöhen.</p><p>Die Prüfung verwendet quaderförmige Kollisionskörper. Schiebetüren und Fensterflügel haben hier keinen Bewegungsraum.</p></details>`
 }
 
+const placementRoom=()=>mode==='photo'?project.rooms.find(r=>r.id===photoRoomId):focusRoom()
 function placementCandidate(asset,from=null){
-  const room=focusRoom()
+  const room=placementRoom()
   const bb=bounds(roomPoly(project,room??project.rooms[0]))
   const x=Math.round((bb.left+bb.right)/100)*50,z=Math.round((bb.front+bb.back)/100)*50
   const item={id:newId(),asset:asset.id,x:from?from.x+250:x,z:from?from.z+250:z,rotation:from?.rotation??0,...(from?.y?{y:Math.max(0,from.y)}:{})}
@@ -667,7 +834,7 @@ function createPlacement(asset,{from=null,point=null}={}){
   if(activeLayout(project).items.length>=180){notice('In dieser Variante sind bereits 180 Platzierungen vorhanden.');return false}
   const mount=from?from.mount?.type??'floor':preferredMount(asset)
   const pose=from&&itemPose(project,from)
-  const room=focusRoom()??project.rooms[0], bb=bounds(roomPoly(project,room))
+  const room=placementRoom()??project.rooms[0], bb=bounds(roomPoly(project,room))
   const center=[(bb.left+bb.right)/2,(bb.front+bb.back)/2]
   let item, found=true
   if(mount==='floor'&&!point)({item,found}=placementCandidate(asset,pose))
@@ -709,6 +876,15 @@ function replaceAsset(record){
   project.assets[index]=record
 }
 function runAction(action){
+  if(action==='start-flat'){setup.start();return}
+  if(action==='show-photos'){setup.guide(project,mode==='photo'?photoRoomId:focusRoomId);return}
+  if(action==='append-room'){setup.start(project);return}
+  if(action==='add-window'||action==='add-door'){newOpening(action==='add-door'?'door':'window');return}
+  if(action==='remove-opening'){
+    change(()=>{project.openings=project.openings.filter(o=>o.id!==openingId);selection=null})
+    return
+  }
+  if(action==='map'){frameMode('2d',{fit:true});return}
   if(action?.startsWith('marker-'))return
   const item=picked(),asset=currentAsset()
   if(action==='place'){createPlacement(asset);return}
@@ -757,6 +933,14 @@ function runAction(action){
 
 ui.addEventListener('click',e=>{
   const target=e.target.closest('button')
+  if(e.target.dataset.mapRoom){setRoomFocus(e.target.dataset.mapRoom);return}
+  if(!STUDIO_PORTABLE&&target?.dataset.shooting==='open'){openShootingLayout();return}
+  if(!STUDIO_PORTABLE&&target?.dataset.shooting){showShootingLight(target.dataset.shooting);return}
+  if(!STUDIO_PORTABLE&&target?.dataset.shootingCamera){showShootingCamera(target.dataset.shootingCamera);return}
+  if(target?.hasAttribute('data-room-focus')){
+    const id=target.dataset.roomFocus
+    setRoomFocus(mode!=='photo'&&focusRoomId===id?'':id)
+  }
   if(target?.dataset.wallTool)setWallTool(target.dataset.wallTool)
   if(target?.dataset.wallDisplay)setWallDisplay(wallId,target.dataset.wallDisplay)
   if(target?.id==='remove-free-wall')removeFreeWall()
@@ -855,12 +1039,25 @@ ui.addEventListener('change',e=>{
 for(const tab of document.querySelectorAll('[data-tab]'))tab.addEventListener('click',()=>{
   inspect=tab.dataset.tab;selection=null;render()
 })
-E('library-cards').addEventListener('click',e=>{const node=e.target.closest('[data-asset]');if(node){assetId=node.dataset.asset;itemId=null;selection=null;inspect='object';proposal=null;render()}})
+E('scene-status').onclick=()=>document.querySelector('[data-tab="checks"]').click()
+libraryCards.addEventListener('click',e=>{const node=e.target.closest('[data-asset]');if(node){assetId=node.dataset.asset;itemId=null;selection=null;inspect='object';proposal=null;render()}})
+libraryCards.addEventListener('scroll',syncLibraryNavigation,{passive:true})
+new ResizeObserver(syncLibraryNavigation).observe(libraryCards)
+for(const [id,direction] of [['library-back',-1],['library-forward',1]]){
+  E(id).onclick=()=>libraryCards.scrollBy({
+    left:direction*libraryCards.clientWidth*.85,
+    behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',
+  })
+}
+function filterLibrary(){
+  libraryCards.scrollLeft=0
+  renderLibrary()
+}
 for(const [id,options] of [['category-filter',categories],['status-filter',statuses]]){
   for(const [key,label] of Object.entries(options))E(id).add(new Option(label,key))
-  E(id).onchange=renderLibrary
+  E(id).onchange=filterLibrary
 }
-E('inventory-search').oninput=renderLibrary
+E('inventory-search').oninput=filterLibrary
 E('library-cards').addEventListener('dragstart',e=>{
   const card=e.target.closest('[data-asset]')
   if(!card||!card.draggable){e.preventDefault();return}
@@ -871,16 +1068,20 @@ E('library-cards').addEventListener('dragstart',e=>{
 E('library-cards').addEventListener('dragend',()=>{draggingAsset=null;$('.stage').classList.remove('drop-target')})
 for(const canvas of [E('canvas-2d'),E('canvas-3d')]){
   canvas.addEventListener('dragover',e=>{
-    if(marking||mode==='photo'||!draggingAsset)return
+    if(marking||!draggingAsset)return
     e.preventDefault();e.dataTransfer.dropEffect='copy';$('.stage').classList.add('drop-target')
   })
   canvas.addEventListener('dragleave',()=>$('.stage').classList.remove('drop-target'))
   canvas.addEventListener('drop',e=>{
-    if(marking||mode==='photo'||!draggingAsset)return
+    if(marking||!draggingAsset)return
     e.preventDefault();$('.stage').classList.remove('drop-target')
     const asset=assetOf(draggingAsset)
     draggingAsset=null
-    if(asset){const point=currentView().dropPoint(e,preferredMount(asset));if(point)createPlacement(asset,{point})}
+    if(asset){
+      const point=currentView().dropPoint(e,preferredMount(asset))
+      if(point)createPlacement(asset,{point})
+      else notice('Ziehe das Objekt auf eine sichtbare Fläche oder platziere es im Grundriss.')
+    }
   })
   canvas.addEventListener('pointerdown',e=>{
     if(marking||mode==='photo'||!armedAsset||e.button!==0)return
@@ -890,7 +1091,26 @@ for(const canvas of [E('canvas-2d'),E('canvas-3d')]){
   },{capture:true})
 }
 E('status-toggle').onclick=()=>change(()=>{project.showStatus=project.showStatus===false})
-const menus=[E('project-menu'),E('view-menu')]
+const paletteMenu=E('palette-menu')
+const paletteChoices=[...paletteMenu.querySelectorAll('[data-palette-choice]')]
+const paletteKey='first-floor-studio-palette-v1'
+function applyPalette(palette){
+  const selected=paletteChoices.find(button=>button.dataset.paletteChoice===palette)??paletteChoices[0]
+  document.documentElement.dataset.palette=selected.dataset.paletteChoice
+  for(const button of paletteChoices)button.setAttribute('aria-pressed',String(button===selected))
+  plan.updatePalette()
+  window.webkit?.messageHandlers?.studioAppearance?.postMessage(selected.dataset.paletteChoice)
+}
+let savedPalette=null
+try{savedPalette=localStorage.getItem(paletteKey)}catch{}
+applyPalette(savedPalette)
+for(const button of paletteChoices)button.onclick=()=>{
+  const palette=button.dataset.paletteChoice
+  applyPalette(palette)
+  try{localStorage.setItem(paletteKey,palette)}catch{}
+  closeMenu(paletteMenu)
+}
+const menus=[E('project-menu'),E('view-menu'),paletteMenu]
 document.addEventListener('click',e=>{
   for(const menu of menus)if(menu.open&&!menu.contains(e.target))menu.open=false
 })
@@ -899,11 +1119,21 @@ function closeMenu(menu){
 }
 E('layouts').addEventListener('click',e=>{
   const button=e.target.closest('[data-layout]')
-  if(button)change(()=>{project.active=button.dataset.layout;itemId=activeLayout(project).items.find(i=>i.id===itemId)?.id??activeLayout(project).items[0]?.id??null;updateAssetSelect()})
+  if(!button)return
+  if(!STUDIO_PORTABLE&&button.dataset.layout==='studio'&&!project.layouts.some(l=>l.id==='studio')){
+    change(()=>{project=withStudioLayout(project,true);itemId=null;assetId=null;selection=null;inspect='room'},{fit:true})
+    return
+  }
+  if(!STUDIO_PORTABLE&&button.dataset.layout===shootingLayoutId){
+    if(project.active===shootingLayoutId){inspect='light';renderInspector()}
+    else openShootingLayout()
+    return
+  }
+  change(()=>{project.active=button.dataset.layout;itemId=activeLayout(project).items.find(i=>i.id===itemId)?.id??activeLayout(project).items[0]?.id??null;updateAssetSelect()})
 })
 E('undo').onclick=()=>history(false);E('redo').onclick=()=>history(true)
-E('focus-room').onchange=e=>{focusRoomId=e.target.value;currentView()?.fit(project,focusRoom())}
-E('fit-view').onclick=()=>{focusRoomId='';E('focus-room').value='';currentView()?.fit(project)}
+E('focus-room').onchange=e=>setRoomFocus(e.target.value)
+E('fit-view').onclick=()=>setRoomFocus('')
 E('tour-toggle').onclick=()=>three?.toggleTour()
 E('wall-tools').onclick=()=>setWallTool(wallTool?null:'cycle')
 E('edit-toggle').onclick=()=>{
@@ -917,21 +1147,47 @@ for(const view of ['3d','2d','photo'])E('switch-'+view).onclick=()=>{
   frameMode(view)
   if(view==='photo')E('canvas-3d').focus({preventScroll:true})
 }
-E('photo-room').onchange=e=>{photoRoomId=e.target.value;fitPhoto()}
+E('photo-room').onchange=e=>setRoomFocus(e.target.value)
 E('photo-lens').oninput=e=>{syncPhotoLens(e.target.valueAsNumber);three.setLens(e.target.valueAsNumber)}
 E('photo-reset').onclick=()=>fitPhoto(true)
-for(const button of document.querySelectorAll('[data-photo-light]'))button.onclick=()=>sunPanel.preset(button.dataset.photoLight)
-E('photo-save').onclick=async()=>{
-  const button=E('photo-save')
+const photoLights=document.querySelectorAll('[data-photo-light]')
+function highlightPreset(key){
+  for(const button of photoLights)button.setAttribute('aria-pressed',String(button.dataset.photoLight===key))
+}
+highlightPreset('studio')
+for(const button of photoLights)button.onclick=()=>{
+  const key=button.dataset.photoLight
+  if(key==='studio'){
+    sunPanel.pause()
+    currentSun=null;three.setDaylight(studioLight)
+  }else sunPanel.preset(key)
+  highlightPreset(key)
+}
+E('expand').onclick=()=>{
+  const expanded=document.body.classList.toggle('expanded')
+  const b=E('expand')
+  b.innerHTML=icon(expanded?'shrink':'expand')
+  b.title=expanded?'Zurück zum Editor':'Ansicht vergrößern'
+  b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(expanded))
+  if(mode==='photo')E('canvas-3d').focus({preventScroll:true})
+}
+E('model-save').onclick=E('photo-save').onclick=async event=>{
+  const button=event.currentTarget
+  const name=mode==='3d'?'modell':photoRoomId||'foto'
   button.disabled=true
   try{
     const blob=await three.capturePhoto()
-    download(blob,'first-floor-studio-'+(photoRoomId||'foto')+'.png')
+    download(blob,'first-floor-studio-'+name+'.png')
     notice('Foto als PNG gespeichert.')
   }catch(error){notice(error.message)}
   finally{button.disabled=false}
 }
-E('roof-toggle').onclick=()=>{roofOn=!roofOn;E('roof-toggle').setAttribute('aria-pressed',roofOn);renderStage()}
+E('section-toggle').onclick=()=>{
+  const button=E('section-toggle')
+  const active=button.getAttribute('aria-pressed')!=='true'
+  button.setAttribute('aria-pressed',String(active));three.setLowerFront(active)
+}
+E('roof-toggle').onclick=()=>{roofOn=!roofOn;E('section-toggle').disabled=editMode||roofOn;E('roof-toggle').setAttribute('aria-pressed',roofOn);renderStage()}
 E('snap-toggle').onclick=()=>{snapOn=!snapOn;E('snap-toggle').setAttribute('aria-pressed',snapOn);notice(snapOn?'50-mm-Raster aktiv.':'Freie Platzierung aktiv.')}
 document.addEventListener('keydown',e=>{
   if(dialog.open)return
@@ -940,6 +1196,7 @@ document.addEventListener('keydown',e=>{
     const menu=menus.find(panel=>panel.open)
     if(menu){e.preventDefault();closeMenu(menu);return}
   }
+  if(key==='escape'&&document.body.classList.contains('expanded')){E('expand').click();return}
   if(key==='escape'&&wallTool){setWallTool(null);return}
   if(key==='escape'&&marking){marking=false;setStageHint();renderInspector();return}
   if(key==='escape'&&armedAsset){armedAsset=null;setStageHint();return}
@@ -968,7 +1225,7 @@ E('new-layout').onclick=()=>{
     e.preventDefault()
     const name=E('layout-label').value.trim()
     if(!name)return
-    if(project.layouts.length>=25){notice('Im Prototyp sind bis zu 25 Varianten möglich.');return}
+    if(project.layouts.length>=25){notice('Es sind bis zu 25 Varianten möglich.');return}
     change(()=>{const variant={...structuredClone(activeLayout(project)),id:newId(),name};project.layouts.push(variant);project.active=variant.id})
     dialog.close()
   }
@@ -983,6 +1240,92 @@ E('compare').onclick=()=>{
   openDialog('Varianten vergleichen',`<table class="compare-table"><thead><tr><th>Variante</th><th>Objekte</th><th>Konflikte</th><th>Belegte Preise</th></tr></thead><tbody>${rows}</tbody></table><p class="context-text">Die Summe enthält nur platzierte Produkte mit Preisquelle. Preisstand steht am jeweiligen Objekt.</p>`)
 }
 
+function newOpening(type){
+  const window=type==='window'
+  openDialog(window?'Fenster hinzufügen':'Tür hinzufügen',`<form id="opening-form">
+    <label class="small-field">Wand<select name="wall">${project.walls.map(w=>`<option value="${esc(w.id)}" ${w.id===wallId?'selected':''}>${esc(w.name)} · ${cm(wallFrame(project,w).length)} cm</option>`).join('')}</select></label>
+    <div class="inline-fields two">${[['at','Mitte ab Wandstart',0],['width','Breite',window?120:88],['height','Höhe',window?125:204],['sill','Unterkante über Boden',window?85:0]].map(([key,title,v])=>`<label class="small-field">${title} (cm)<input type="number" step="any" name="${key}" required min="0" value="${v}"></label>`).join('')}</div>
+    <p role="alert" data-error></p>${dialogButtons('Einfügen')}</form>`)
+  wireCancel()
+  const form=E('opening-form'),f=form.elements
+  const wall=()=>project.walls.find(w=>w.id===f.wall.value)
+  f.wall.onchange=()=>{f.at.value=Math.round(wallFrame(project,wall()).length/2)/10}
+  f.wall.onchange()
+  form.onsubmit=e=>{
+    e.preventDefault()
+    const next=structuredClone(project)
+    try{
+      const o=insertOpening(next,wall(),type,...['at','width','height','sill'].map(key=>Math.round(f[key].valueAsNumber*10)))
+      validateProject(next)
+      if(change(()=>{project=next;openingId=o.id;requestedSection='opening'}))dialog.close()
+    }catch(error){form.querySelector('[data-error]').textContent=error.message}
+  }
+}
+function switchProject(fresh,key){
+  validateProject(fresh)
+  persist()
+  if(!key){key=store.keyForNew();fresh.name=store.uniqueName(fresh.name)}
+  storageKey=key;project=fresh
+  if(persist())store.select(storageKey)
+  if(location.hash||location.search)try{window.history.replaceState(null,'',location.pathname)}catch{}
+  recover=[];foresee=[];proposal=null;marking=false;markerId=null;wallTool=null;wallStart=null
+  armedAsset=draggingAsset=selection=assetId=requestedSection=shootingSetupId=null
+  wallId=openingId=balconyId=roofWindowId=elementId=null
+  focusRoomId=photoRoomId='';inspect='room';editMode=false;roofOn=false
+  itemId=activeLayout(project).items[0]?.id??null
+  for(const id of ['inventory-search','category-filter','status-filter'])E(id).value=''
+  libraryCards.scrollLeft=0;ui.replaceChildren()
+  sunPanel.dispose();sunPanel=newSunPanel();currentSun=null;highlightPreset('studio')
+  three?.setDaylight(null);plan.setDaylight(null)
+  const view=project.origin==='schematic'||project.active==='example'?'photo':'3d'
+  if(mode==='photo'&&view==='photo')three?.setDaylight(studioLight)
+  frameMode(view,{fit:true});render(true)
+  ui.scrollTop=0;closeMenu(E('project-menu'))
+  return true
+}
+const setup=setupPanel({dialog,openDialog,esc,icon,miniPlan,download,
+  importFile:()=>E('project-file').click(),
+  create:flat=>{
+    switchProject(flat)
+    if(!E('project-menu').hasAttribute('data-save-error'))notice(flat.references?.length?'Wohnung erstellt. Unter „Räume“ findest du deine Fotos und Maße.':'Wohnung erstellt. Ziehe Möbel ins Modell oder öffne den Rundgang.')
+    return true
+  },
+  extend:flat=>{
+    const result=change(()=>{project=flat;selection=null;focusRoomId='';photoRoomId=flat.rooms.at(-1).id},{fit:true})
+    if(result)frameMode('3d',{fit:true})
+    return result
+  },
+  saveFiles:files=>change(()=>{project.references=files})
+})
+E('new-project').onclick=()=>setup.start()
+E('rename-project').onclick=()=>{
+  closeMenu(E('project-menu'))
+  openDialog('Wohnung umbenennen',`<form id="rename"><label class="small-field">Wohnungsname<input name="title" value="${esc(project.name)}" required maxlength="180" autofocus></label>${dialogButtons('Speichern')}</form>`)
+  wireCancel()
+  E('rename').onsubmit=event=>{
+    event.preventDefault()
+    const title=event.target.elements.title.value.trim()
+    if(title&&change(()=>{project.name=title===project.name?title:store.uniqueName(title)}))dialog.close()
+  }
+}
+E('guide').onclick=()=>{closeMenu(E('project-menu'));setup.guide(project,mode==='photo'?photoRoomId:focusRoomId)}
+E('export-copy').onclick=()=>E('project-export').click()
+E('project-menu').addEventListener('toggle',()=>{
+  if(!E('project-menu').open)return
+  const list=E('project-list')
+  list.replaceChildren()
+  for(const entry of store.entries()){
+    const button=document.createElement('button')
+    button.className='quiet';button.textContent=entry.name+(entry.temporary?' (nur im Tab)':'')
+    button.setAttribute('aria-pressed',String(storageKey===entry.key))
+    button.onclick=()=>{
+      if(entry.key===storageKey){closeMenu(E('project-menu'));return}
+      try{switchProject(validateProject(JSON.parse(store.read(entry.key))),entry.key)}
+      catch(e){notice(e.message)}
+    }
+    list.append(button)
+  }
+})
 E('project-import').onclick=()=>{closeMenu(E('project-menu'));E('project-file').click()}
 E('project-file').onchange=async e=>{
   const file=e.target.files[0];e.target.value=''
@@ -990,12 +1333,10 @@ E('project-file').onchange=async e=>{
   try{
     if(file.size>180*1024*1024)throw new Error('Die Datei ist größer als 180 MiB.')
     const data=JSON.parse(await file.text())
-    const fresh=initializeInventory(data?.format==='first-floor-studio'?validateProject(data):importOpenPlan(data,demo))
+    const fresh=initializeInventory(data?.format==='first-floor-studio'?validateProject(data):importOpenPlan(data,{assets:basicFurniture(),inventoryVersion:1,showStatus:false}))
     await unpackFiles(fresh)
-    marking=false;markerId=null;wallTool=null;wallStart=null
-    change(()=>{project=fresh;focusRoomId='';photoRoomId='';selection=null;itemId=activeLayout(project).items[0]?.id??null;assetId=null;updateAssetSelect();inspect='room';wallId=openingId=balconyId=null},{fit:true})
-    roofOn=Boolean(project.roof.room);render()
-    notice('Projekt geöffnet. Die vorherige Fassung ist über Rückgängig erreichbar.')
+    switchProject(fresh)
+    if(!E('project-menu').hasAttribute('data-save-error'))notice('Als eigene Wohnung geöffnet. Über den Wohnungsnamen wechselst du zurück.')
   }catch(error){notice(error instanceof SyntaxError?'Die Datei enthält kein lesbares JSON.':error.message)}
 }
 function download(blob,name){
@@ -1224,7 +1565,7 @@ function openAsset(existing=null){
     const sizes=draftMeasures()
     if(sizes.some(n=>!Number.isFinite(n)||n<1||n>15000)){hint('Ergänze Breite, Tiefe und Höhe für die 3D-Vorschau.',true);return}
     const specs=controls.read()
-    const asset=assetRecord({name:E('product-name').value,...specs,sizes,image,files,
+    const asset=assetRecord({design:existing?.design??existing?.id,name:E('product-name').value,...specs,sizes,image,files,
       ...(validPhotoQuad(photoQuad)?{photoQuad,photoRotate}:{})})
     closeModelPreview=previewAsset(modelCanvas,asset)
     if(!closeModelPreview){hint('Die 3D-Vorschau braucht WebGL.',true);return}
@@ -1315,7 +1656,7 @@ function openAsset(existing=null){
     const name=E('product-name').value.trim(), url=safeUrl(E('product-url').value.trim())
     if(!name){hint('Bitte gib einen Namen ein.',true);return}
     if(E('product-url').value.trim()&&!url){hint('Bitte gib eine gültige Produktadresse ein.',true);return}
-    if(project.assets.length>=120&&!existing){hint('Im Prototyp sind bis zu 120 Bibliothekseinträge möglich.',true);return}
+    if(project.assets.length>=120&&!existing){hint('Es sind bis zu 120 Bibliothekseinträge möglich.',true);return}
     const measures=draftMeasures()
     if(measures.some(n=>n!==null&&(!Number.isFinite(n)||n<1||n>15000))){hint('Maße müssen zwischen 1 und 15.000 mm liegen.',true);return}
     if(existing&&measures.some(n=>n===null)&&project.layouts.some(l=>l.items.some(i=>i.asset===existing.id))){hint('Platzierte Möbel benötigen vollständige Maße.',true);return}
@@ -1324,7 +1665,7 @@ function openAsset(existing=null){
     const useExistingSource=existing&&safeUrl(existing.source)===url
     const specs=controls.read()
     if(image&&validPhotoQuad(photoQuad)){specs.photoQuad=photoQuad;specs.photoRotate=photoRotate}
-    const record=assetRecord({id:existing?.id,name,...specs,sizes:measures,status:status.value,source:url,image,
+    const record=assetRecord({id:existing?.id,design:existing?.design,name,...specs,sizes:measures,status:status.value,source:url,image,
       exact:resolvedKnown&&!match&&exact.value==='exact'?'unknown':exact.value,price:(match||useExistingSource)?price:null,conflicts,files})
     for(const [i,key] of dimensions.entries()){
       const candidate=candidates[key]
@@ -1491,7 +1832,8 @@ function openListing(initial=''){
   }
   syncLink();syncModel()
 }
-frameMode(mode,{fit:true})
+const directModel=new URL(location.href).searchParams.get('view')==='3d'
+frameMode(!directModel&&(project.origin==='schematic'||project.active==='example')?'photo':'3d',{fit:true})
 render(true)
 persist()
 openMarkerHash()
